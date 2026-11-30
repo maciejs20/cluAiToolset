@@ -1,8 +1,8 @@
 """clu_log: reads the log stream of a Grenton controller (TCP port 23) for a while and saves it to a file.
 
 Read only: the tool sends nothing to the controller. The controller sends log lines only when its TelnetLogLevel
-feature is above 0, keeps no history (only lines from the moment of connecting) and serves one reader: another
-log reader (for example a log server) may be disconnected or may block this one.
+feature is above 0 and keeps no history (only lines from the moment of connecting). It may serve only one reader
+(unconfirmed, firmware dump): another log reader (for example a log server) may then be disconnected or lose lines.
 Telnet negotiation bytes (0xFF + command [+ option]) are removed from the text. Ctrl+C ends the reading early and
 keeps what was received.
 Usage: python3 -I clu_log.py <controller address> <seconds> <out_file> [--port 23]

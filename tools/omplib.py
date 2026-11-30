@@ -11,7 +11,8 @@ Every edit reports the character ranges it changed and write_model refuses a sys
 disk (line by line) anywhere else.
 
 Public functions: unpack, pack, read_model, write_model, element_span, controllers, controller, next_ids,
-script_names, add_script, add_feature, set_property, set_event_commands, mark_dirty, is_dirty, object_controller,
+script_names, add_script, add_feature, persistence_supported,
+set_property, set_event_commands, mark_dirty, is_dirty, object_controller,
 check_project, check_edit_spans, summarize, diff_summaries. Errors are raised as OmpError with an English message.
 """
 import collections
@@ -910,8 +911,8 @@ def _dirty_flag(text, clu_name):
 
 
 def mark_dirty(project_dir, clu_name):
-    """Sets the changed flag of controller clu_name, so OM offers it for sending after the package is imported.
-    Without it OM reports the configuration as current when only script texts changed."""
+    """Sets the changed flag of controller clu_name, so OM's "Send all" sends it after the package is opened. Without
+    any flag set "Send all" reports the configuration as current and only offers to resend every controller."""
     text = read_model(project_dir)
     a, b, value = _dirty_flag(text, clu_name)
     if value != 'true':

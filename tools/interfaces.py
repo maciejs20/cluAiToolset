@@ -2,7 +2,7 @@
 
 Object Manager writes system-gm.json with every save of a project: per controller its built-in features, methods,
 events, user features and objects, and per object (module IO and virtual objects) the features, methods and events
-of the exact interface of that module type and firmware, each with its index (from OM code; confirmed in snapshot).
+of the exact interface of that module type and firmware, each with its index (confirmed in snapshot).
 The file also holds the project key: this module returns only interface data and never the key.
 Library use: load(project_dir) -> list of controller dicts, or None when the file has no controller list.
 """
