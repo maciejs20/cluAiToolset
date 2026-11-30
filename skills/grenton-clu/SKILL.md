@@ -28,7 +28,8 @@ packages) is your job and stays hidden from them.
 
 An installed copy of this skill names the toolset path in a line starting "Installed copy:" and in
 `toolset-path.txt` next to it; use that first, then the real path of this file (in the repository it lives in
-`<toolset>/skills/grenton-clu/`), then the environment variable `CLUAI_HOME`. Documentation: `<toolset>/docs/`; tools: `<toolset>/tools/`.
+`<toolset>/skills/grenton-clu/`), then the environment variable `CLUAI_HOME`. Documentation: `<toolset>/docs/`;
+tools: `<toolset>/tools/`.
 
 ## Setting up a house folder (first run, or when tools fail)
 
@@ -74,8 +75,8 @@ Read `<toolset>/docs/07-workflow.md` (the process), `03-oml-generator.md`, `04-w
    `clu.await` on Gates for ordered calls). Never build Lua text from external data.
 6. Never print or commit the project key (`keyBytes`, `ivBytes`), certificates or console credentials. Never send a
    command that changes a controller; connecting to a controller's log stream needs the user's permission.
-7. Every statement you make about controller behaviour carries its trust label (confirmed on device, confirmed in snapshot,
-   from OM code, design decision, unconfirmed). Do not invent rules; say when something is not known.
+7. Every statement you make about controller behaviour carries its trust label (confirmed on device, confirmed in
+   snapshot, from OM code, design decision, unconfirmed). Do not invent rules; say when something is not known.
 8. Logic reacts to events; never add a timer that runs a script every few seconds. Delays are checked at the next
    event or in an existing slow group (`04-writing-scripts.md`, events before polling).
 9. Record the user's decisions with their date in the house folder (`backlog.md` or the change README).
