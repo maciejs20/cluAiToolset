@@ -22,8 +22,11 @@ OML_ASSIGN_RE = re.compile(r'\w+->\w+(?:->\w+%?)?\s*([+\-*/]?)=(?!=)')
 GATE_UNCONFIRMED_LIBS = ('string.', 'table.', 'math.', 'coroutine.', 'utf8.')
 # library functions confirmed on device on a Gate HTTP (docs/06-clu-vs-gate.md)
 GATE_CONFIRMED = ('string.format', 'string.sub', 'table.insert', 'table.concat')
-# OM's reserved list stays forbidden in scripts although the generator copies such names unchanged
-RESERVED_REASON = 'on the Object Manager reserved list: forbidden in scripts (design decision, op. 2026-11-30)'
+RESERVED_REASON = ("is on Object Manager's reserved list for object names; the generator accepts it in scripts; "
+                   'rename for clarity')
+# names of OM's reserved list that are neither Lua globals nor globals of the generated code: harmless in a script
+OM_ONLY = {'this', 'log', 'value', 'mygrenton', 'jit', 'module', 'arg', 'boolean', 'number', 'thread', 'userdata',
+           'scripts', 'applications', 'skrypty', 'aplikacje'}
 FORBIDDEN = [
     (re.compile(r'\b(os|io|debug|bit32)\.'), 'library not available on the controller (os, io, debug, bit32)'),
     (re.compile(r'\brequire\b'), 'require is not used in user scripts: there are no own modules on the controller'),
@@ -168,26 +171,31 @@ def _lint_line(n, code, trailing, comment, gate):
 
 
 def _lint_names(n, bare):
-    """ERROR for a local, function or global assignment that uses a name of OM's reserved list (case-insensitive;
-    design decision op. 2026-11-30, the generator itself copies such names unchanged); a function or global named
-    like a generated-code global is an ERROR too. A local variable may shadow a generated-code global inside its own
-    scope (production scripts do, generator output checked)."""
+    """Reserved names (case-insensitive). A local, function or global named from OM's reserved list is a WARN: OM
+    checks that list only for object names and the generator copies such script names unchanged (checked with the
+    real generator, op. 2026-11-30). A function or global that overwrites a global of the generated code or a
+    standard Lua global (setVar, OnInit, t, print, ...) is an ERROR. A local may shadow those inside its own scope
+    (production scripts do, generator output checked)."""
     loc = re.match(r'\s*local\s+([A-Za-z_]\w*)\s*=', bare)
     if loc:
         name = loc.group(1).lower()
         if name in OM_RESERVED and name not in LUA_KEYWORDS:
-            return [('ERROR', n, f'{loc.group(1)} is {RESERVED_REASON}')]
+            return [('WARN', n, f'{loc.group(1)} {RESERVED_REASON}')]
         return []
     m = re.match(r'\s*(?:local\s+function|function)\s+([A-Za-z_]\w*)', bare)
-    if m and m.group(1).lower() in RESERVED and m.group(1).lower() not in LUA_KEYWORDS:
-        return [('ERROR', n, f'{m.group(1)} is {RESERVED_REASON} or a global of the generated code')]
-    m = re.match(r'\s*([A-Za-z_]\w*)\s*=(?!=)', bare)
+    if m is None:
+        m = re.match(r'\s*([A-Za-z_]\w*)\s*=(?!=)', bare)
     if m is None or m.group(1).lower() not in RESERVED or m.group(1).lower() in LUA_KEYWORDS:
         return []
-    if m.group(1).lower() in OM_RESERVED:
-        return [('ERROR', n, f'{m.group(1)} is {RESERVED_REASON}')]
+    name = m.group(1)
+    if name.lower() in OM_ONLY:
+        return [('WARN', n, f'{name} {RESERVED_REASON}')]
+    if bare.lstrip().startswith('local'):
+        return [('WARN', n, f'{name} {RESERVED_REASON}')] if name.lower() in OM_RESERVED else []
+    if re.match(r'\s*function\b', bare) or name.lower() in OM_RESERVED:
+        return [('ERROR', n, f'{name} overwrites a global of the generated code or of Lua')]
     # the line alone cannot tell a global from an earlier local of the same name
-    return [('WARN', n, f'assignment to {m.group(1)}: fine for a local, breaks the generated code as a global')]
+    return [('WARN', n, f'assignment to {name}: fine for a local, breaks the generated code as a global')]
 
 
 def _lint_oml_assignment(n, bare, trailing):
