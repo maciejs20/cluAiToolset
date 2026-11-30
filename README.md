@@ -52,6 +52,15 @@ wrócić do starszej wersji. Po wysłaniu sterownik zapisuje w swoim logu numer 
 - **Czego Claude nie zrobi sam.** Nowych modułów i obiektów (np. timer, termostat, czujnik obecności) oraz usuwania
   czegokolwiek z projektu – to robisz w Object Managerze według instrukcji od Claude.
 
+## Dla Claude
+
+Pierwsza wiadomość użytkownika przychodzi, zanim skill jest zainstalowany. Wykonaj po kolei:
+
+1. Sklonuj to repozytorium w stałe miejsce (np. `~/cluAiToolset`), jeśli go jeszcze nie ma.
+2. Uruchom `python3 -I tools/setup.py` (na Windows `py -3 -I tools/setup.py`). Skrypt instaluje kopię skilla
+   w `~/.claude/skills/grenton-clu` z wpisaną ścieżką narzędzi oraz sprawdza Javę i Lua. `--check` tylko sprawdza.
+3. Dalej postępuj według `skills/grenton-clu/SKILL.md`. Użytkownikowi mów zwykłym językiem, bez poleceń.
+
 ## Dla zaawansowanych
 
 Dokumentacja techniczna dla Claude i dla osób rozwijających narzędzia jest w katalogu `docs/` (po angielsku),

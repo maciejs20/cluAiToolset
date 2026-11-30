@@ -5,7 +5,8 @@ reported as not done; nothing is "probably fine".
 
 ## 0. Prerequisites
 
-- Python 3.10 or newer (`python3`; on Windows `py -3` or `python`). Only the standard library is used.
+- Python 3.10 or newer (`python3`). Only the standard library is used. Every command in these docs is run by Claude, not typed by the
+  user; on Windows the launcher is `py -3` instead of `python3`.
 - Java 11 or newer on PATH (tested with Java 25) for the generator check.
 - An Object Manager installation (the version that will send the configuration; tested with OM 1.13.1). Pass its
   directory as `--om-home` or set `OM_HOME`.
@@ -51,7 +52,9 @@ Write down, before coding:
 
 - which scripts change and which are new (with parameters), which user features are new (name, type, default,
   persist, controller), which object properties change (object, property, old value, new value);
-- what the operator must still do in OM (new objects, event commands, deletions) and why the toolset cannot do it;
+- what the operator must still do in OM (new hardware or virtual objects, deletions, renames) and why the toolset
+  cannot do it; the toolset itself sets scripts, NUMBER and STRING user features, object property values and event
+  commands (`set_event_commands`, at most 4 commands per event);
 - the version number: MINOR for new functions, PATCH for fixes;
 - the expected log lines that prove the change works on the device.
 
@@ -93,8 +96,8 @@ Then compare with the previous package as a second, independent check:
 Write `zmiany/<step>/README.md` (in the operator's language) with:
 
 - the package name and what it changes, per script, in plain words;
-- the operator's steps: import the package in OM, the objects or event commands to add by hand (exact names and
-  values), send the configuration to the named controllers;
+- the operator's steps: import the package in OM, the new objects to create (exact names, types and controllers),
+  send the configuration to the named controllers, and the physical checks to do;
 - the expected log lines after the send (version line, functional lines) and a short device test with concrete
   actions and expected results;
 - the PC checks with their result lines and time;
