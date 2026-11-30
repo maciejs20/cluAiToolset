@@ -1,8 +1,9 @@
 # The Object Manager project package (.omp)
 
 An `.omp` file is a zip archive with the whole project: the object model, every script, the device interface
-definitions and diagnostic snapshots. Changes reach the controllers only through OM: the operator imports the package
-and sends the configuration. This page describes the parts of the package, which ones you edit and how.
+definitions and diagnostic snapshots. Changes reach the controllers only through OM: the operator opens the package
+(File > Open project) and sends the configuration ("Send all", Polish "Wyślij wszystko"). This page describes the parts
+of the package, which ones you edit and how.
 
 ## Contents
 
@@ -11,7 +12,7 @@ and sends the configuration. This page describes the parts of the package, which
 | `system.xml` | The project model: controllers, modules, IO, virtual objects, user features, scripts, event commands, object properties. XStream serialisation (see below). | Yes, only with `tools/omplib.py` operations or by the operator in OM. |
 | `scripts/<controller>/<script>.lua` | Source of each script as written in OM (Lua with OML lines). The folder name is the controller's friendly name. | Yes: this is where code changes go. |
 | `scripts/<controller>/<script>.lua.vd` | Serialised visual-builder diagram of the script. For hand-written scripts it is usually an empty diagram and may hold an old one; OM ignores it while the script is marked as edited by hand (`isManualEdit`) and uses the Lua text (from OM code, confirmed in snapshot). | Copy an existing empty one for a new script; never edit. |
-| `system-gm.json` | Export of the model with the full class definitions (methods with call type and index, features, events) of exactly the firmware versions in the project. Contains the project key. The generator does not read it. | Never. OM rewrites it on save. Read it for indexes. |
+| `system-gm.json` | Export of the model with the full class definitions (methods with call type and index, features, events) of exactly the firmware versions in the project. Contains the project key. The generator does not read it. | Never. OM rewrites it on save. Read it for indexes (`tools/interfaces.py` returns the interfaces without the key). |
 | `properties.xml` | Project settings including the project encryption key (`keyBytes`, `ivBytes`). | Never. Never print, copy or log its content. |
 | `interfaces/`, `nodes/` | `interfaces/` is usually empty: OM takes device interfaces from its installation. `nodes/` holds per-node `data.json` files (confirmed in snapshot). | Never. |
 | `diagnostics/<serial>/<file>/<timestamp>_<W or R>_<file>` | Copies of `main.lua`, `om.lua`, `user.lua`, `config.json`, `cloud-public.crt` and other files written to or read from the controllers at earlier sends (confirmed in snapshot). A Gate's `om.lua` holds the Wi-Fi password. | Never; read-only evidence of what ran on a controller. Never print or quote a Gate `om.lua`. |
@@ -33,17 +34,20 @@ before you build: building on an older package silently drops their change.
   controller > folders and objects. Each controller node has one folder of type `SCRIPT_CONTAINER` with one
   `TreeObject` of type `SCRIPT` per script.
 - A controller definition (`<clu id="N">`) holds `name`, `nameOnCLU` (technical name), `definedFeaturesList` (user
-  features), `hardwareType`/`firmwareType` and the `scripts` list (`<Script reference="..."/>` per script). A script
-  that is in the folder but not in this list is not sent.
+  features), `firmwareVersion` (interface version), `hardwareType`/`firmwareType` and the `scripts` list
+  (`<Script reference="..."/>` per script). OM rebuilds each controller's scripts list from its script folder when it
+  opens the project, so a script node missing from the list is added then (from OM code); the toolset still writes
+  both and `omp.py check` warns about a missing list entry. A `.lua` file without a node in the script folder is never
+  read (from OM code).
 - An object definition (for example a thermostat, `class="HardwarePeripheryCLU"`) holds `name`, `nameOnCLU`,
   `features` with one `EmbeddedFeature` per property (`name`, `initValue`), events with their commands
   (`<commands><string>CLU221000001-&gt;onInit()</string></commands>`) and methods.
 - Text inside elements is XML-escaped: `->` is stored as `-&gt;`, quotes as `&quot;`.
-- `isDirty` on a controller's tree node is the send flag: OM offers a controller for sending only when it is
-  `true`. A project that OM saved after a send has every flag `false`; a package that changes only script texts and
-  leaves the flags off makes OM report that the configuration on all controllers is up to date and ask whether to
-  resend it to all controllers (from OM code; seen by the operator, op. 2026-11-30). Every package must set the flag
-  of each controller it changes.
+- `isDirty` on a controller's tree node is the send flag: "Send all" sends exactly the controllers whose flag is
+  `true`. A project that OM saved after a send has every flag `false`; with all flags off "Send all" reports that the
+  configuration on all controllers is up to date and only offers to resend every controller. Sending a single
+  controller from its menu has no such check (from OM code; seen by the operator, op. 2026-11-30). Every package must
+  set the flag of each controller it changes.
 
 Text edits must keep everything else byte for byte. Never re-serialise the file with a generic XML library: element
 order, whitespace and references matter to OM.
@@ -56,21 +60,25 @@ the real OM generator on a production project):
 | Edit | Function | What it writes |
 |---|---|---|
 | New script | `add_script(project, controller, name, source, params)` | `TreeObject` of type `SCRIPT` in the controller's script folder (new XStream ids and object id), `Script` reference in the controller's scripts list, `scripts/<controller>/<name>.lua` and a `.lua.vd` copied from the most common (empty) diagram of that controller. Parameters: name, type `NUMBER` or `STRING`, default. |
-| New user feature | `add_feature(project, controller, name, type, default, persist)` | `DefinedFeature` in the controller's `definedFeaturesList` (expands an empty list). Types `NUMBER` and `STRING`. |
+| New user feature | `add_feature(project, controller, name, type, default, persist)` | `DefinedFeature` in the controller's `definedFeaturesList` (expands an empty list). Types `NUMBER`, `STRING`, `BOOLEAN`, `OTHER` with OM's initial value rules; `persist` only where OM offers it ([01-platform.md](01-platform.md#persistence)). |
 | Change a property | `set_property(project, object, property, old, new)` | The `initValue` of one `EmbeddedFeature` of one object; the old value must match exactly once. Example: a thermostat `Source` from `CLU221000001->panelTemp->Value` to `CLU221000001->tempLiving->Value`. |
 | Change a script | copy the new source over `scripts/<controller>/<name>.lua` | Nothing in `system.xml`. |
 | Send flag | `mark_dirty(project, controller)` | `isDirty` of the controller's tree node set to `true`. |
 | Event commands | `set_event_commands(project, object, event, commands)` | The `<string>` commands of one event of one object or controller (for example `OnBusVoltageChange` of the controller; at most 4, the OM editor limit, op. 2026-11-30); an empty list removes them. |
 
 Everything else is done by the operator in OM and you list it in the hand-over: new modules, IO objects, virtual
-objects (timers, thermostats, presence, HTTP objects), deleting anything, renaming, BOOLEAN features.
+objects (timers, thermostats, presence, HTTP objects), deleting anything, renaming.
 Deleting a script by editing XML is forbidden; the operator deletes it in OM.
 
-Names of new scripts, features and parameters must match `^[A-Za-z_][A-Za-z0-9_]*` and must not be reserved. A new
-script name must be unique in the project. A new user feature name must be unique on its controller and must not be
-the name of an object, script or controller anywhere; the same feature name on another controller is allowed, as in
-OM (confirmed in snapshot, op. 2026-11-30). Names are compared without regard to case; the functions refuse
-anything else.
+Names of new scripts, features and parameters must match `^[A-Za-z_][A-Za-z0-9_]*` and must not be reserved; a
+feature name has at most 100 characters. A new script name must be unique in the project (design decision, stricter
+than OM, which checks only the script's own controller) and must not be a feature or method of its controller. A new
+user feature name must not be a user or built-in feature or a script parameter of its controller, nor the name of an
+object, script or controller anywhere; the same feature name on another controller is allowed, as in OM (confirmed
+in snapshot, op. 2026-11-30). A parameter name must be unique in its script and not a feature of the controller.
+Names are compared without regard to case except parameters, which OM compares case-sensitively; the functions
+refuse anything else. The OM rules per kind of name are in
+[03-oml-generator.md](03-oml-generator.md#rules-for-script-sources).
 
 ## Building a new package
 
@@ -109,9 +117,12 @@ operator orders it. The build is described by a manifest (JSON) kept with the ch
 3. sets the send flag of every controller the manifest touches (scripts, features, the owner of every changed property
    and of every changed event command) and checks that every `version_check` script contains `local PROJECT_VERSION =
    "<version>"`;
-4. runs the static project check (below); any error stops the build;
-   Every edit of `system.xml` reports the ranges it changes; a change of any other line stops the build with "edit
-   changed system.xml outside the parts it reports";
+4. runs the static project check (below); any error stops the build; then checks the indexes of every script with a
+   `-- RAW-ALLOWED:` header line against the interfaces in `system-gm.json` (`tools/rawcheck.py`, printed as
+   `raw index: scripts=<n> resolved=<n> dynamic=<n> errors=<n>`): an index missing from the object's interface stops
+   the build, a call on an object known only at run time is a warning that names the script, the index and its
+   meaning on each class the script names. Every edit of `system.xml` reports the ranges it changes; a change of any
+   other line stops the build with "edit changed system.xml outside the parts it reports";
 5. compares the model before and after: nothing may be removed, and the added and changed items must be exactly the
    ones the manifest asks for ("nothing lost, nothing extra");
 6. runs the real OM generator on every script and on the event handlers of every controller (an untranslatable line
@@ -119,17 +130,22 @@ operator orders it. The build is described by a manifest (JSON) kept with the ch
 7. packs the result with the entry order and compression of the base, then reads the written package back and
    compares its model with the work directory.
 
-`--no-transpile` skips step 6 and marks the package as a draft; a draft is never handed over.
+`--no-transpile` skips step 6 and marks the package as a draft: its name ends in `-draft.omp` and the last line is
+`build: DRAFT <file>` instead of `build: OK <file>`. A draft is never handed over.
 
 ## Static project check
 
 `python3 -I tools/omp.py check <unpacked dir>` reports:
 
 - errors: XML that does not parse, duplicate XStream ids, references to missing ids, duplicate object ids, a script
-  node without its `.lua` file, a script node missing from its controller's scripts list, an event command or script
-  line calling an unknown script (`Ctrl->name(`) or an unknown object (`Ctrl->obj->...`), every `oml_lint` error;
-- warnings: a script file without a node (OM ignores it), a missing `.lua.vd`, an event with more than 4 commands
-  (move them into a script), every `oml_lint` warning.
+  node without its `.lua` file, an event command or script line calling an unknown script (`Ctrl->name(`) or an
+  unknown object (`Ctrl->obj->...`), every `oml_lint` error;
+- warnings: a script file without a node (OM ignores it), a script node missing from its controller's scripts list
+  (OM adds it when it opens the project), a missing `.lua.vd`, an event with more than 4 commands (move them into a
+  script), every `oml_lint` warning.
+
+`python3 -I tools/omp.py raw <dir|package>` runs only the index check of the RAW-ALLOWED scripts and also prints the
+resolved calls with the name each index has.
 
 In `omp.py build` the `oml_lint` errors of scripts the change does not touch are warnings: existing scripts must not
 block a build.
@@ -147,8 +163,10 @@ OM can export a diagnostic pack (zip): for each controller `CONFIG.JSON` (firmwa
 device with its status), `config.txt`, `main.lua`, `om.lua`, `user.lua`, `debug.bin` (often empty; whether empty means
 no crash record is unconfirmed), plus the OM log, the project zip and an automatic project backup. Use it to:
 
-- prove what really runs: compare each function of the controller's `user.lua` with the Lua the generator produces
-  from the package (`tools/om_generate.py`, then `tools/compare_user_lua.py`);
+- prove what really runs: compare each function of the controller's `user.lua` with the scripts the generator
+  produces from the package, and the event handlers (`_events.lua`) with its `om.lua` (`tools/om_generate.py`, then
+  `tools/compare_user_lua.py --om <om.lua> <user.lua> <generated>/<controller>`);
+- compare models: `omp.py diff` takes the backup `.omp` inside the pack (unzip the pack first), not the pack itself;
 - read firmware versions and device status;
 - get the operator's current project state (the backup `.omp` in the pack).
 

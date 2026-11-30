@@ -8,7 +8,8 @@ reported as not done; nothing is "probably fine".
 - Python 3.10 or newer (`python3`). Only the standard library is used. Every command in these docs is run by Claude, not
   typed by the user; on Windows the launcher is `py -3` instead of `python3`.
 - A Java development kit 11 or newer for the generator check. The runner uses the Java bundled with Object Manager
-  when it can, otherwise the one on PATH (tested with Java 25).
+  when it runs on this system and has the compiler module (a Windows build of OM only on Windows), otherwise the one
+  on PATH (tested with Java 25). `python3 -I tools/setup.py --check --om-home <OM>` checks exactly that Java.
 - An Object Manager installation (the version that will send the configuration; tested with OM 1.13.1). Pass its
   directory as `--om-home` or set `OM_HOME`.
 - Lua 5.3 (`luac` and `lua`) for syntax checks and PC tests: macOS `brew install lua@5.3`, Windows LuaBinaries 5.3
@@ -28,7 +29,7 @@ reported as not done; nothing is "probably fine".
 - Check a behaviour report ("the light did not switch on") against the controller log first. Ask the user to paste
   the log, or propose to read it from port 23 with `tools/clu_log.py` and explain what that does; connect only after
   the user agrees ([09-diagnostics.md](09-diagnostics.md#logs)). Without a log level set on the controller
-  (`TelnetLogLevel`) there is no log at all.
+  (`TelnetLogLevel`) no script or system line is sent.
 
 ## 2. Pick the source
 
@@ -36,10 +37,11 @@ reported as not done; nothing is "probably fine".
    since that package, ask them to save the project (or export a diagnostic pack) and use that file.
 2. Unpack it into a fresh directory: `python3 -I tools/omp.py unpack <package> <dir>`.
 3. If a diagnostic pack exists, check that the scripts of the package are what runs: generate the Lua
-   (`python3 -I tools/om_generate.py --om-home <OM> <dir> <out>`) and compare each function with `user.lua` from the
-   pack (`python3 -I tools/compare_user_lua.py <user.lua> <out>/<controller> [--diff]`: SAME, DIFFERS, ONLY_DEPLOYED,
-   ONLY_PACKAGE per function). This compares the script functions only, not event handlers or property values in
-   `om.lua`. Report every difference instead of merging silently.
+   (`python3 -I tools/om_generate.py --om-home <OM> <dir> <out>`) and compare with the files from the pack
+   (`python3 -I tools/compare_user_lua.py --om <om.lua> <user.lua> <out>/<controller> [--diff]`: SAME, DIFFERS,
+   ONLY_DEPLOYED, ONLY_PACKAGE per function). The scripts are compared with `user.lua`, the event handlers
+   (`_events.lua`) with `om.lua`; property values in `om.lua` are not compared. Report every difference instead of
+   merging silently.
 4. Run `python3 -I tools/omp.py check <dir>` and note the existing warnings (baseline).
 
 ## 3. Read before writing
@@ -47,7 +49,8 @@ reported as not done; nothing is "probably fine".
 - The whole script you change, every script it calls, every event command and script that calls it
   (search `<dir>/scripts` and `system.xml` for the name with the agent's search tool).
 - The object definitions you use: technical names from the `NAME_*` comments of `om.lua` in the diagnostic pack or
-  `nameOnCLU` in `system.xml`; indexes and call types from `system-gm.json` when raw calls are unavoidable.
+  `nameOnCLU` in `system.xml`. Scripts use OML names; raw calls with indexes only in a script the operator ordered
+  as RAW-ALLOWED ([03-oml-generator.md](03-oml-generator.md#rules-for-script-sources), rule 12).
 - The rules for the controller kind ([06-clu-vs-gate.md](06-clu-vs-gate.md)).
 
 ## 4. Plan the change
@@ -57,8 +60,8 @@ Write down, before coding:
 - which scripts change and which are new (with parameters), which user features are new (name, type, default,
   persist, controller), which object properties change (object, property, old value, new value);
 - what the operator must still do in OM (new hardware or virtual objects, deletions, renames) and why the toolset
-  cannot do it; the toolset itself sets scripts, NUMBER and STRING user features, object property values and event
-  commands (`set_event_commands`, at most 4 commands per event);
+  cannot do it; the toolset itself sets scripts, user features, object property values and event commands
+  (`set_event_commands`, at most 4 commands per event, the OM editor limit, from OM code);
 - the version number: MINOR for new functions, PATCH for fixes;
 - the expected log lines that prove the change works on the device.
 
@@ -88,10 +91,11 @@ Details in [08-testing.md](08-testing.md).
 python3 -I tools/omp.py build zmiany/<step>/manifest.json --om-home <OM directory>
 ```
 
-Required result lines: `check: errors=0`, `send flag: set on <every changed controller>`,
+Required result lines: `check: errors=0`, `raw index: ... errors=0`, `send flag: set on <every changed controller>`,
 `diff: removed=0 ... (matches manifest)`, `generator: ok=<n> fail=0`,
 `commented_code_lines=0 syntax_errors=0`, `pack: ... removed=0`, `package: re-read OK`, `build: OK <file>`.
-A build with `--no-transpile` is a draft and is never handed over.
+Every `WARN` of the raw index check goes into the hand-over (script, index, meaning per class). A build with
+`--no-transpile` is a draft: it ends with `build: DRAFT <file>` and is never handed over.
 
 Then compare with the previous package as a second, independent check:
 `python3 -I tools/omp.py diff <previous package> <new package>` must list only the intended changes.
@@ -101,8 +105,9 @@ Then compare with the previous package as a second, independent check:
 Write `zmiany/<step>/README.md` (in the operator's language) with:
 
 - the package name and what it changes, per script, in plain words;
-- the operator's steps: import the package in OM, the new objects to create (exact names, types and controllers),
-  send the configuration to the named controllers, and the physical checks to do;
+- the operator's steps: open the package in OM (File > Open project; Polish "Plik > Otwórz projekt"), the new
+  objects to create (exact names, types and controllers), send the configuration ("Send all", Polish "Wyślij
+  wszystko"; it sends the controllers the package marks as changed), and the physical checks to do;
 - the expected log lines after the send (version line, functional lines) and a short device test with concrete
   actions and expected results;
 - the PC checks with their result lines and time;
@@ -115,10 +120,12 @@ packages); the user never has to use git (op. 2026-11-30). Report to the operato
 ## 9. After the operator sends the configuration
 
 - Get the log of the first minutes and of the test (pasted by the user, or read from port 23 with the user's
-  permission). Confirm the version line (on a main CLU expect it from the delayed-start script, the `onInit` line is
-  often missing), then each expected functional line.
-- If the operator sends a new package or diagnostic pack later, run `omp.py diff` against your package to see what
-  they changed in OM before the next change.
+  permission). Confirm the version line, then each expected functional line. On one main CLU the `onInit` version
+  line was missing after a send while a line from a script started later arrived (confirmed on device, once); the
+  toolset recommends printing the package version also from a script that runs some time after the start
+  (design decision, op. 2026-11-30).
+- If the operator sends a new package or diagnostic pack later, run `omp.py diff` against your package (for a
+  diagnostic pack: against the backup `.omp` inside it) to see what they changed in OM before the next change.
 
 ## 10. Record what stays open
 

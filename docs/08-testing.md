@@ -12,11 +12,13 @@ pass and the fourth is written down for the operator.
 
 ## Level 2: why the generator check is mandatory
 
-Object Manager refuses to send a configuration with an OML line it cannot translate, but only at the moment the
-operator sends it, and it never checks the Lua syntax of the generated code (see
-[03-oml-generator.md](03-oml-generator.md)). The generator run finds both before the package reaches the operator.
-`check_generated.py` compares each generated file with its source and lists every source code line that appears
-commented out (`COMMENTED <controller> <script> [...]`), every `--INACTIVE` line and every file `luac -p` rejects.
+Object Manager refuses to send a configuration with an OML line it cannot translate: it marks the controller as
+invalid when it checks the project (on save, after a script was edited) and refuses the send. That is the only check
+it has: OM has no Lua parser, so a plain Lua error (a missing `end`) is sent and fails on the controller (see
+[03-oml-generator.md](03-oml-generator.md)). The generator run and `luac -p` find both before the package reaches the
+operator. `check_generated.py` compares each generated file with its source and lists every source code line that
+appears commented out (`COMMENTED <controller> <script> [...]`), every `--INACTIVE` line of the scripts and of the
+event handlers (`INACTIVE <controller> _events.lua [...]`) and every file `luac -p` rejects.
 OM 1.13.1 has a code path that comments out an untranslatable line, but its script generation never uses it (from OM
 code); the check guards against it and catches `--INACTIVE` lines and OML translated inside comments.
 
@@ -46,14 +48,15 @@ the generated file. Tests live in the change folder (`zmiany/<step>/test/`) and 
 `omp.py build` proves that the new package differs from the base exactly by the manifest: nothing removed, only the
 listed scripts, features and property values added or changed, no other file changed, and the written package reads
 back to the same model. `omp.py diff <previous> <new>` repeats the comparison independently. Run it also between the
-package you built and the package the operator saves after importing it.
+package you built and the package the operator saves after opening it.
 
 ## Level 4: device tests
 
 The README of a change lists numbered steps with concrete names and expected values, for example:
 
-1. After the send, within 2 minutes: on the main CLU `onDelayedStart: ..., project 1.4.0 built 2026-01-15` (its
-   `onInit` line is often missing, confirmed on device), on the Gate `onInit: start Gate_HTTP, project 1.4.0 built
+1. After the send, within 2 minutes: on the main CLU `onDelayedStart: ..., project 1.4.0 built 2026-01-15` (a script
+   started after the start prints the version too, because the `onInit` line was missing once on a main CLU,
+   confirmed on device; design decision, op. 2026-11-30), on the Gate `onInit: start Gate_HTTP, project 1.4.0 built
    2026-01-15`.
 2. Open the living-room window: `thermo_living` shows the holiday value after the window event; close it: the
    schedule value returns.

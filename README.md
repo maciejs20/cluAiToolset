@@ -9,7 +9,7 @@ Nie musisz programować ani wpisywać żadnych poleceń.
 
 1. Zainstaluj Claude Code: rozszerzenie do Visual Studio Code albo aplikację Claude na komputer.
 2. Załóż na komputerze folder dla swojego domu, np. `Dom Grenton`.
-3. W Object Managerze zapisz swój projekt (Plik → Zapisz jako) i włóż plik `.omp` do tego folderu.
+3. W Object Managerze zapisz swój projekt (Plik → Zapisz projekt jako…) i włóż plik `.omp` do tego folderu.
 4. Otwórz ten folder w Claude Code i napisz:
 
    > Przygotuj ten folder do pracy z moim domem Grenton. Narzędzia są tu: https://github.com/maciejs20/cluAiToolset
@@ -33,9 +33,9 @@ Claude:
 
 Ty:
 
-1. otwierasz nowy plik w Object Managerze,
+1. otwierasz nowy plik w Object Managerze (Plik → Otwórz projekt),
 2. robisz to, o co prosi instrukcja (czasem dodanie obiektu w Object Managerze – Claude opisze, gdzie kliknąć),
-3. wysyłasz konfigurację do sterowników,
+3. wysyłasz konfigurację do sterowników (przycisk „Wyślij wszystko”),
 4. mówisz Claude, czy działa.
 
 Claude nigdy nie zmienia Twojego pliku projektu: każda zmiana to nowy plik, a poprzednie zostają, więc zawsze możesz
@@ -47,7 +47,7 @@ wrócić do starszej wersji. Po wysłaniu sterownik zapisuje w swoim logu numer 
   i powiedz o tym Claude. Inaczej nowy plik nie miałby Twoich zmian.
 - **Log sterownika.** Gdy Claude musi zobaczyć, co robi sterownik, poprosi o wklejenie logu albo zaproponuje, że
   sam podłączy się do logu sterownika, i wyjaśni, co to oznacza. Podłączy się dopiero po Twojej zgodzie i niczego na
-  sterowniku nie zmienia. Bez włączonego w Object Managerze poziomu logowania sterownik nie wysyła żadnego logu.
+  sterowniku nie zmienia. Bez włączonego w Object Managerze poziomu logowania sterownik nie wysyła logu skryptów.
 - **Twoje dane.** Plik projektu zawiera klucz zabezpieczający Twoją instalację. Nie wysyłaj go obcym i nie wrzucaj
   do internetu.
 - **Czego Claude nie zrobi sam.** Nowych modułów i obiektów (np. timer, termostat, czujnik obecności) oraz usuwania

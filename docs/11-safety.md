@@ -15,7 +15,7 @@
 
 ## Actions that need the operator
 
-- Every send of a configuration: the operator imports the package and sends it.
+- Every send of a configuration: the operator opens the package in OM (File > Open project) and sends it.
 - Every action on a device: console commands, probes, tests with real loads.
 - Deleting or renaming anything in the project.
 - A MAJOR version.

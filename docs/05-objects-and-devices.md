@@ -1,8 +1,12 @@
 # Objects and devices
 
-Behaviour of the object classes used most often; each statement carries its own trust label. Indexes in the tables are
-confirmed on a main CLU with firmware 5.15; for any other class or firmware take them from the project's
-`system-gm.json` (per object: `methods` with `call` type and index, `embeddedFeatures`, `events`).
+Behaviour of the object classes used most often; each statement carries its own trust label. Indexes depend on the
+module interface (module type and module firmware), not on the controller firmware: a 1.0 dimmer module numbers its
+methods differently, a Wi-Fi relay's `Switch()` takes no argument, a 1.0 RGB module has no `WhiteValue` and no
+`SetMaxValue` (from OM code). The tables hold the indexes of the 2.0 modules of a reference installation; for any
+other class, module type or module firmware take them from the project's `system-gm.json` (per object: `methods`
+with `call` type and index, `embeddedFeatures`, `events`). Scripts use OML names, not these numbers
+([03-oml-generator.md](03-oml-generator.md), rule 12).
 
 ## Value ranges
 
@@ -13,29 +17,34 @@ confirmed on a main CLU with firmware 5.15; for any other class or firmware take
 | Relay (DOUT) | 0 / 1 | |
 | RGBW parent (LEDRGB) | 0..255 per colour | `Value` and `MaxValue` of the parent are 0..1 (confirmed in snapshot). |
 
-## Lights and relays (confirmed on device)
+## Lights and relays
 
 | Class | Type id | Methods (execute) | Features |
 |---|---|---|---|
-| LED_CHANNEL | 49 | SetValue=0, SwitchOn=1, SwitchOff=2, Switch=3 | Value=0, MaxValue=2 |
-| DIMM | 5 | Switch=1, SwitchOn=2, SwitchOff=3 | Value=0, MaxValue=3 |
-| DOUT | 4 | Switch=0, SwitchOn=1, SwitchOff=2 (`SetValue` is a `set` on feature 0) | Value=0 |
-| LEDRGB | 9 | (see system-gm.json) | Value=0, WhiteValue=15 |
+| LED_CHANNEL | 49 | SetValue=0, SwitchOn=1, SwitchOff=2, Switch=3 (confirmed on device) | Value=0 (confirmed on device), MaxValue=2 (confirmed in snapshot) |
+| DIMM | 5 | Switch=1, SwitchOn=2, SwitchOff=3 (confirmed on device); execute 0 is `HoldValue`, and `SetValue` is a `set` on feature 0 (confirmed in snapshot) | Value=0 (confirmed on device), MaxValue=3 (confirmed in snapshot) |
+| DOUT | 4 | SwitchOff=2 (confirmed on device); Switch=0, SwitchOn=1, `SetValue` a `set` on feature 0 (confirmed in snapshot) | Value=0 (confirmed on device) |
+| LEDRGB | 9 | (see system-gm.json) | Value=0, WhiteValue=15 (confirmed on device) |
 
-- `OnValueChange` is event 0 for LED_CHANNEL, LEDRGB, DIMM and DOUT. Do not assume event 0 for other classes.
-- Raw switch-off calls: `LED0001:execute(2, 0, fadeMs)`, `DIM0001:execute(3, 0, fadeMs)`, `DOU0002:execute(2, 0)`
-  (a DOUT takes one argument, no fade).
+- `OnValueChange` is event 0 for LED_CHANNEL, LEDRGB, DIMM and DOUT (confirmed on device). Do not assume event 0 for
+  other classes.
+- Switch-off in generated code: `LED0001:execute(2, 0, fadeMs)`, `DIM0001:execute(3, 0, fadeMs)`,
+  `DOU0002:execute(2, 0)` (a DOUT takes one argument, no fade; confirmed on device). A script writes
+  `->SwitchOff(...)`; code that calls an index directly by analogy with another class hits a different method
+  (`execute(0, v)` on a DIMM is `HoldValue`, not `SetValue`).
 - `SwitchOn(timeMs, fadeMs)`: the first argument is milliseconds. `SwitchOn(14400)` is 14.4 s, four hours is
   `14400000`, `SwitchOn(0)` means without time limit. `SwitchOn(timeMs)` switches on for that time and then off
   (confirmed on device). `SwitchOff(timeMs)` on a DOUT switches off for that time and then back on (from OM code).
 - `SetMaxValue` is a `set` on a feature (MaxValue), not an `execute`. `SetMaxValue(255)` applies to an LED_CHANNEL;
   on an LEDRGB parent `MaxValue` is 0..1.
-- `get(15)` returns a value only on an LEDRGB parent; a channel or dimmer returns `nil` (confirmed on device). This
-  distinguishes an RGBW parent from its channels at run time, but not from an LED_CCT object.
-- LED_CCT (type 72, tunable white on an RGBW module with newer firmware) also has technical names starting with `LED`
-  and no feature 15. Its `Value` is feature 2, `get(0)` returns the colour temperature (2700..6500), `SetValue` is
-  `execute(2)` and `SwitchOff` is `execute(5)` (confirmed in snapshot). Code that finds lights by name pattern must
-  exclude LED_CCT objects or handle them by class; `get(0)` on them always looks "on".
+- `get(15)` returns a value only on an LEDRGB parent of a 2.0 RGBW module; a channel or dimmer returns `nil`
+  (confirmed on device), and so does the LEDRGB parent of a 1.0 RGB module, which has no feature 15 (from OM code).
+  This distinguishes an RGBW parent from its channels at run time, but not from an LED_CCT object.
+- LED_CCT (type 72, tunable white, two per module) exists on the RGBW modules LED_RGBW_FM (interface 3) and
+  LED_RGBW_DIN (interface 4) (from OM code). It also has technical names starting with `LED` and no feature 15. Its
+  `Value` is feature 2, `get(0)` returns the colour temperature (2700..6500), `SetValue` is `execute(2)` and
+  `SwitchOff` is `execute(5)` (confirmed in snapshot). Code that finds lights by name pattern must exclude LED_CCT
+  objects or handle them by class; `get(0)` on them always looks "on" (confirmed on device).
 - Drive single-colour strips through the RGBW channel objects (`RGBW1_LED_CHANNEL_01` renamed to its purpose), not
   through the parent's colour methods; only real RGB lamps use the parent object.
 
@@ -55,6 +64,9 @@ of the Gate (here `paramNumber` and `paramNumber2`, two NUMBER features of the G
 package; the names are free):
 
 ```lua
+local LED_FADE_MS = 500          -- fade time
+local ON_DURATION_MS = 14400000  -- 4 h
+local pwm = 128                  -- level 0..255, computed by the caller in real code
 Gate_HTTP->paramNumber = pwm
 clu.await(CLU221000001->led_living->SetMaxValue(Gate_HTTP->paramNumber))
 Gate_HTTP->paramNumber = LED_FADE_MS
@@ -65,18 +77,23 @@ clu.await(CLU221000001->led_living->SetMaxValue(255))
 
 ## Digital inputs and buttons
 
-A digital input typically raises `OnChange`, `OnSwitchOn`, `OnSwitchOff`, `OnShortPress`, `OnLongPress`, `OnClick`,
-`OnHold`. One physical press can raise several of them close together (for example `OnClick` and `OnHold` within the
-same second, confirmed on device). When one button both toggles a light (`OnClick`) and does something else on
-hold, the hold handler may see the light's old state if the switch-off raised by the click is processed after it
-(unconfirmed). A short "blink" computed from the current state is then invisible. If it matters, delay the second
-action with a countdown Timer.
+A digital input of a 2.0 module raises `OnValueChange` (event 0; `OnChange` on 1.0 modules), `OnSwitchOn`,
+`OnSwitchOff`, `OnShortPress`, `OnLongPress`, `OnHold`, `OnClick` (events 0..6, confirmed in snapshot). Timing from
+OM's interface hints (from OM code): `OnClick` for a press shorter than 500 ms; `OnHold` first after `HoldDelay`
+(default 500 ms), then every `HoldInterval`; `OnShortPress` for 500..2000 ms; `OnLongPress` from 2000 ms. A press
+therefore raises `OnSwitchOn` and `OnValueChange` plus either `OnClick` or `OnHold` with `OnShortPress` or
+`OnLongPress`. A reference installation logged a click action and a hold action of one button within the same
+second; whether that was one press or two is unconfirmed. When one button both toggles a light (`OnClick`) and does
+something else on hold, the hold handler may see the light's old state if the switch-off raised by the click is
+processed after it (unconfirmed). A short "blink" computed from the current state is then invisible. If it matters,
+delay the second action with a countdown Timer.
 
 ## Presence sensor (virtual object)
 
-Features: `Timeout` (s), `State`, `PresenceDetected`, `TimeFromLastPresence`, `DetectionDelay` (s), `Locked`, `Mode`.
+Features: `Timeout` (s), `State`, `PresenceDetected`, `TimeFromLastPresence`, `DetectionDelay` (s: how long
+`DetectPresence` is ignored after `Locked` changes from 1 to 0, not a delay before detection), `Locked`, `Mode`.
 Methods: `Start`, `Stop`, `DetectPresence`, `UndetectPresence`, `SwitchLocked`, `SetLocked`, `SetTimeout` (s),
-`SetDetectionDelay` (s), `SetMode`. Limit: 64 per controller (from OM code).
+`SetDetectionDelay` (s), `SetMode`. Limit: 64 per main CLU (from OM code).
 
 - Mode 0 (impulse): `DetectPresence` holds `PresenceDetected` for `Timeout`.
 - Mode 1 (state): presence holds until `UndetectPresence`, then `Timeout` runs.
@@ -88,7 +105,9 @@ Methods: `Start`, `Stop`, `DetectPresence`, `UndetectPresence`, `SwitchLocked`, 
   switched off only by a 1-to-0 change. After start, compare such state with the presence and fix it (see the
   thermostat section). A user feature that mirrors a presence keeps its value across a restart only when "persist"
   is set in OM.
-- Start presence objects in `onInit` (`Start()`).
+- `OnInit` writes `State` from the project (OM's default is 1, running), so a presence configured as running needs no
+  `Start()` after a restart (from OM code, confirmed in snapshot). Calling `Start()` in `onInit` keeps the state
+  independent of the project setting (design decision).
 
 ## Thermostat (virtual object)
 
@@ -104,42 +123,53 @@ execute 3, `HeatUp(value, time)` execute 4 (value 0..15 °C, time in minutes, fr
 `SetControlDirection` set 7, `SetMode` set 8, `SetData` set 9, `SetMin` set 10, `SetMax` set 11. `Mode` values: 0 point
 value, 1 holiday, 2 automatic (schedule), 3 heat-up.
 
-- The thermostat reads its `Source` itself, about once a second (unconfirmed). A Source bound to a user feature is
-  evaluated as Lua text (confirmed in snapshot); a result that is not a number is taken as 0 °C (unconfirmed), so a
-  `nil` feature makes the thermostat heat.
+- A Source bound to an object feature follows that object's event 0. A Source bound to a user feature is Lua text
+  (`getVar("tempLiving")`, confirmed in snapshot) that the firmware evaluates about once a second while the
+  thermostat runs; a result that is not a number is taken as 0 °C, so a `nil` feature makes the thermostat heat
+  (firmware dump 5.13, unconfirmed on current firmware).
 - To control from a calculated value, write the value into a user feature
-  and set that feature as `Source` (`CLU221000001->tempLiving->Value`). The feature's default is what the thermostat
-  sees after a restart until the first calculation; keep the first calculation early.
-- `OnInit` rewrites `PointValue`, `HolidayModeValue`, `Hysteresis`, `Min` and `Max` from the project at every start
-  (confirmed in snapshot). Whether `Mode` survives a restart is unconfirmed. To keep holiday mode consistent with the
-  windows, two patterns are used (design decision): after start, run `HolidayModeStop` and `AutoModeStart` for every
-  thermostat whose window presence is 0; and in a nightly reset, stop holiday mode on all thermostats, set mode 2,
-  then start holiday mode again for every thermostat whose window presence is 1 (the presence will not raise a new
-  `OnSwitchOn`).
-- Schedules and modes are kept by the firmware in its settings store, and the `Data` value in the project is only the
-  initial value (unconfirmed, firmware dump).
+  and set that feature as `Source` (`CLU221000001->tempLiving->Value`). The feature's default (or its stored value
+  when "persist" is set) is what the thermostat sees after a restart until the first calculation; keep the first
+  calculation early.
+- `OnInit` writes `Source`, `Control`, `OutputType`, `PointValue`, `HolidayModeValue`, `Hysteresis`,
+  `ControlDirection`, `Data` (the schedule), `Min` and `Max` from the project at every start; it does not write
+  `State` or `Mode` (confirmed in snapshot). Whether `Mode` survives a restart is unconfirmed. To keep holiday mode
+  consistent with the windows, two patterns are used (design decision): after start, run `HolidayModeStop` and
+  `AutoModeStart` for every thermostat whose window presence is 0; and in a nightly reset, stop holiday mode on all
+  thermostats, set mode 2, then start holiday mode again for every thermostat whose window presence is 1 (the presence
+  will not raise a new `OnSwitchOn`).
+- Because `OnInit` writes the project's `Data` at every start (confirmed in snapshot), a schedule changed at run time
+  does not survive a restart unless the firmware ignores that write (unconfirmed).
 
 ## Timer, Calendar (virtual objects)
 
-- Timer: `Start`, `Stop`, `SetTime(ms)`; `Mode` 0 countdown (one event), interval mode repeats; event `OnTimer`.
-  Limit 64 per controller (from OM code).
+- Timer: `Start`, `Stop`, `SetTime(ms)`; `Mode` 0 countdown (one event), interval mode repeats; event `OnTimer`. On
+  the main CLU the timer also has `Pause` (execute 2) and `Value` (ms left); the Gate timer has neither. Limit 64 per
+  main CLU; OM sets no limit for timers, HTTP listeners and HTTP requests on a Gate HTTP (from OM code).
 - Calendar: `Start`, `Stop`, rule in cron-like form set in OM; event `OnCalendar`.
-- Start timers and calendars in `onInit`.
+- `OnInit` writes only a timer's time and mode, so a timer is stopped after a start until a script starts it
+  (confirmed in snapshot); for a calendar `OnInit` writes only the rule and the state after a restart is unknown.
+  Start timers and calendars in `onInit` (design decision).
 
 ## User features
 
-- Types in OM: NUMBER, STRING, BOOLEAN (and others); each has a default value and a persist flag. A persistent
-  feature keeps its value across a restart (main CLU and Gate, confirmed on device); any other starts with its
-  default.
-- Read and write through OML (`CLU221000001->name`), which becomes `getVar`/`setVar`.
-- `toboolean`: `nil`, `0`, `"0"` (any text that converts to 0) and `"false"` are false; any other number and any
-  other text are true (confirmed in snapshot).
+- Types in OM's user-feature window: NUMBER, STRING, BOOLEAN and OTHER (from OM code); each has an initial value
+  and a persist flag. OM accepts as initial value: for NUMBER only digits, `.` and `-` that form a number (no
+  exponent, no spaces, not empty); for BOOLEAN exactly `true` or `false`; for a persistent STRING at most 1000
+  characters (from OM code). "persist" exists only on a CLU Z-Wave with interface 0x1FF or newer and never for
+  OTHER ([01-platform.md](01-platform.md#persistence)); such a feature keeps its value across a restart, any other
+  starts with its initial value.
+- Read and write through OML (`CLU221000001->name`), which becomes `getVar`/`setVar`. Writing converts by type:
+  NUMBER with `tonumber` (text that is not a number becomes `nil`, and a thermostat bound to it sees 0), STRING with
+  `tostring`, BOOLEAN with `toboolean` (from OM code).
+- `toboolean`: `nil`, `false`, `0`, `"0"` (any text that converts to 0) and `"false"` are false; any other number and
+  any other text are true (from OM code).
 - A name without a type entry in `_type` is stored without conversion; never create features by writing a new name.
 
 ## Storage
 
-`STO99999` is the storage object generated for persistent features. Never call it from scripts; set "persist" on the
-feature in OM instead.
+`STO99999` is the storage object OM generates for the user features: `execute(4)` for the persistent ones, `execute(2)`
+for the others (from OM code). Never call it from scripts; set "persist" on the feature in OM instead.
 
 ## HTTP objects (Gate HTTP)
 

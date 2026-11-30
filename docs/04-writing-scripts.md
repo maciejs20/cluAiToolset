@@ -20,8 +20,8 @@ line, names, reserved words) and the style rule of one OML command per line are 
 Every script file has this order:
 
 1. Header comment: name, purpose, how it is invoked (which event, timer or script), the user features it reads and
-   writes, confirmed indexes with date if raw calls are used, operator decisions with date, change history (one dated
-   line per change).
+   writes, the line `-- RAW-ALLOWED: op. YYYY-MM-DD <reason>` only when the operator ordered raw calls (see below),
+   operator decisions with date, change history (one dated line per change).
 2. Constants: `local NAME_UNIT = value -- reason`, aligned `=`, one per line. Every time, threshold, level and object
    name is a constant here; the body has no magic numbers or strings.
 3. `local FN = "<script name>"`, `local LOG_LEVEL = 1` and the log helpers.
@@ -88,7 +88,11 @@ plog("panel=" .. tostring(panel) .. " other=" .. tostring(other) .. " -> " .. to
 - No local alias of a Grenton object: OM refuses `local lamp = CLU221000001->lamp` (a bare object reference); read
   a feature (`CLU221000001->lamp->Value`) or call a method instead.
 - Helper names never collide with technical names (`DIM0001`) or reserved words.
-- `pcall` around every dynamic `get`, `execute` and `add_event` on an object found at run time.
+- Write OML, never the generated forms: `obj:get/set/execute/add_event(index)`, `setVar` and `getVar` in a script
+  are forbidden (`oml_lint` error; design decision, op. 2026-11-30). Only on the operator's explicit order a script
+  may use them; it then carries `-- RAW-ALLOWED: op. YYYY-MM-DD <reason>` in its header, every build checks its
+  indexes against the project's module interfaces ([03-oml-generator.md](03-oml-generator.md#rules-for-script-sources),
+  rule 12), and every such call on an object found at run time runs under `pcall`.
 - State shared between scripts or kept between calls of one script lives in `_G` under a name with a leading
   underscore, written with `rawset(_G, "_name", v)` and read with `rawget`. It is runtime-only.
 - White and black lists are keyed by technical name with the friendly name as a comment:
@@ -103,18 +107,19 @@ plog("panel=" .. tostring(panel) .. " other=" .. tostring(other) .. " -> " .. to
   writes diagnostics when `LOG_LEVEL >= 2`. `LOG_LEVEL` is a constant in the file, not a user feature.
 - Log what was done and every validation failure. Do not log idle cycles: a periodic summary only when something
   happened. For repeating error states log once per change of state (keep the last state code in `_G`).
-- Format numbers with `tostring` (or `string.format` on the main CLU); the log is text.
+- Format numbers with `tostring` (or `string.format`, confirmed on the main CLU and on a Gate HTTP); the log is text.
 - The order of log lines does not prove the order of execution.
 - Print the package version at start: `onInit` logs a line with the version and date of the package (for example
-  `project <version> built <date>`; the log language is free) and stores it in `_G`, and a script that runs about a
-  minute later (first timer pass) logs it again, because start-up lines are often not collected (design decision).
-  On a main CLU the `onInit` line was missing after a send while the delayed line arrived (confirmed on device).
+  `project <version> built <date>`; the log language is free) and stores it in `_G`, and a script that runs some time
+  after the start (for example the first timer pass) logs it again (design decision, op. 2026-11-30): on one main CLU
+  the `onInit` line was missing after a send while the later line arrived (confirmed on device, once).
 
 ## Built-in features first
 
-Use what the controller offers instead of own registers: `Hour` for day and night, `DayOfWeek` (0 Sunday, 6
-Saturday) for weekends, `LocalTime` for intervals, `Uptime` for time since start, Presence objects for "someone is
-there", Timer objects for delays, Calendar objects for fixed times.
+Use what the controller offers instead of own registers (main CLU; a Gate has no `Hour` or `DayOfWeek`, see
+[06-clu-vs-gate.md](06-clu-vs-gate.md)): `Hour` for day and night, `DayOfWeek` (0 Sunday, 6 Saturday) for weekends,
+`LocalTime` for intervals, `Uptime` for time since start, Presence objects for "someone is there", Timer objects for
+delays, Calendar objects for fixed times.
 
 ## Events before polling
 
@@ -131,7 +136,8 @@ resulting accuracy in the script header.
   `onTimer10min`, `onTimer60min`) that call the worker scripts.
 - After a start the first timer tick comes one full period later. A one-shot countdown timer started in `onInit`
   (for example 60 s) can run the periodic groups once early (`onDelayedStart`).
-- Handlers must tolerate being called twice in a row (catch-up after a delay) and being called with a stale state.
+- Handlers must tolerate being called twice in a row (catch-up after a delay; unconfirmed, firmware dump) and being
+  called with a stale state.
 
 ## Calling another controller
 
@@ -148,13 +154,15 @@ Rules that follow:
   when the order of operations matters (op. 2026-11-30); `clu.await` waits at most 800 ms, then the script ends
   without the rest of its work (Grenton knowledge base).
 - Never build Lua text from external data (HTTP bodies, MQTT, user input) and send it to another controller.
-- Treat a remote result as unreliable: check `tonumber(x)` and `nil`; `"error"` means timeout or failure (a set or
-  execute may still have run; unconfirmed). Never use a remote read in code that cannot yield.
+- Treat a remote result as unreliable: check `tonumber(x)` and `nil`. `"error"` means a timeout: the receiver did not
+  answer, also when the text did not compile there; a set or execute may still have run. In code that cannot yield a
+  remote read returns `nil` after the request was sent (firmware dump 5.13, unconfirmed on device). Never use a
+  remote read in code that cannot yield.
 - String literals that go into a remote call must not contain a backslash or a line break.
-- Send only changes. Every remote call is compiled on the receiver; a Gate that forwards many commands for every
-  incoming message loads the main CLU. Keep the last sent value per target in `_G` on the sender and plan a resend
-  after the receiver restarts (detect it, for example, by the receiver's `Uptime` or by a user feature without
-  persist that holds its default after a start).
+- Send only changes. Every remote call is compiled on the receiver (firmware dump); a Gate that forwards many
+  commands for every incoming message loads the main CLU (unconfirmed). Keep the last sent value per target in `_G` on
+  the sender and plan a resend after the receiver restarts (detect it, for example, by the receiver's `Uptime` or by a
+  user feature without persist that holds its default after a start).
 
 ```lua
 -- on Gate_HTTP, started by the OnRequest event of the HTTP listener object "listener": hand a validated dimmer
@@ -188,15 +196,16 @@ Order: validate, execute, respond.
 - Do not call `Clear()` after `SendResponse()`: it erased the response body on a device test (confirmed on device).
 - Check the request: `type(body) == "table"`, the key, every field with `tostring`/`tonumber`.
 - Respond before slow remote work (temperature writes, remote reads) so the client does not time out, but after the
-  work the client must be able to rely on. A `clu.await` that times out (800 ms) ends the script before it responds
-  (Grenton knowledge base).
+  work the client must be able to rely on. A `clu.await` that times out (800 ms) ends the script before it responds,
+  and the HTTP client gets 500 Internal Server Error (Grenton knowledge base).
 - `json.decode` on Gate only under `pcall`. With `ResponseType` JSON a request's `ResponseBody` may already be a
   table; check `StatusCode` and the type before use.
 
 ## Dynamic event handlers (add_event)
 
 Static handlers configured in OM are the safe default. `add_event` from a script is a deliberate exception, for
-example one handler on many lights. It works (confirmed on device) under these rules:
+example one handler on many lights. It needs raw generated forms (`add_event`, `get`, `execute` with indexes), so it
+exists only on the operator's order in a RAW-ALLOWED script. It works (confirmed on device) under these rules:
 
 - Register only after the object model exists: from a script called by `onInit`, never at load time.
 - Register exactly once per runtime: guard with a `_G` flag (`if rawget(_G, "_autoOffRegistered") == true then
@@ -228,7 +237,9 @@ replace a proven sequence by a single method that "should do the same".
 - Own endless loops (`while true do`), busy waiting, long `for` loops in handlers.
 - `os`, `io`, `debug`, `bit32`, `require`. Avoid `load`, `loadfile` and `dofile`: they load code at run time that
   neither the generator nor `luac` checks (`oml_lint` warns).
-- `OBJECT:new`, `OBJECT.equal`, internal names (`lua_timer_*`, `_fresk`, `luaHlp_*`).
+- Raw generated forms (`obj:get/set/execute/add_event`, `setVar`, `getVar`) without a RAW-ALLOWED header line.
+- `OBJECT.equal`, internal names (`lua_timer_*`, `_fresk`, `luaHlp_*`). Avoid `OBJECT:new`: an object created by a
+  script is unknown to OM (`oml_lint` warns).
 - Persisting runtime addresses, flags or locks.
 - Editing `main.lua`, `om.lua`, `user.lua`, `CONFIG.JSON`, `system-gm.json`, `properties.xml`.
 - Service console commands that change anything on a controller ([11-safety.md](11-safety.md)).

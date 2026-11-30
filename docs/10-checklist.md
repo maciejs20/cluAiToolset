@@ -6,19 +6,23 @@ Answer every item with yes, or write down why it does not apply. A "no" stops th
 
 1. Is the base the newest package, and did the operator confirm that nothing was changed in OM since that package
    (or are those changes carried into the base)?
-2. If a diagnostic pack exists: does the generated Lua of the base match the controller's `user.lua`?
+2. If a diagnostic pack exists: do the generated scripts of the base match the controller's `user.lua` and the
+   generated event handlers its `om.lua` (`compare_user_lua.py --om`)?
 3. Are only scripts in `scripts/<controller>/` edited (never `user.lua`, `om.lua`, `main.lua`, `CONFIG.JSON`,
    `system-gm.json`, `properties.xml`)?
 4. Was every changed script read completely, with its callers and the event commands that call it?
-5. Do all controller and object names exist in this project, and do raw indexes come from its `system-gm.json`?
+5. Do all controller and object names exist in this project, and does no script use a raw generated form
+   (`obj:get/set/execute/add_event`, `setVar`, `getVar`) unless the operator ordered it and its header carries
+   `-- RAW-ALLOWED: op. YYYY-MM-DD <reason>`?
 6. Is the change limited to the request (no unrelated clean-ups, no new scripts or features that were not needed)?
 
 ## Generator rules
 
 7. Is no OML path split across lines, is every assignment to an OML path alone on its line without a comment after
    it, and (style) one OML command per line?
-8. Does no comment (also inside `--[[ ]]`) contain `->`?
-9. Do new names match `^[A-Za-z_][A-Za-z0-9_]*`, avoid reserved words and collide with nothing?
+8. Does no comment (also inside `--[[ ]]` and in a commented-out statement) contain `->`?
+9. Do new names match `^[A-Za-z_][A-Za-z0-9_]*`, avoid reserved words and collide with nothing (rules per kind of
+   name in [03-oml-generator.md](03-oml-generator.md#rules-for-script-sources))?
 10. Are sources ASCII with LF line ends?
 
 ## Logic
@@ -26,7 +30,8 @@ Answer every item with yes, or write down why it does not apply. A "no" stops th
 11. Is every external value (sensor, remote read, HTTP field) checked for `nil`, `tonumber`, range and NaN before use?
 12. Do constant names carry their unit (`_MS`, `_S`, `_PCT`, `_PWM`, `_C`)?
 13. Are milliseconds passed to `SwitchOn`/`SwitchOff` and seconds to presence `SetTimeout`/`SetDetectionDelay`?
-14. In raw calls, is `set` (feature index) distinguished from `execute` (method index)?
+14. In a RAW-ALLOWED script, is `set` (feature index) distinguished from `execute` (method index), and is every
+    `WARN` of the build's raw index check (index on an object known only at run time) listed in the hand-over?
 15. Does no handler use `event_args[1]` for a value?
 16. Is every dynamic handler registered once per runtime, named, short, under `pcall`, with an opt-in list for relays
     and critical classes?
@@ -50,8 +55,8 @@ Answer every item with yes, or write down why it does not apply. A "no" stops th
 ## Package and tests
 
 27. `oml_lint`: 0 errors on every changed script?
-28. `omp.py build ... --om-home`: `check errors=0`, diff matches the manifest, `generator fail=0`,
-    `commented_code_lines=0 syntax_errors=0`, `build: OK`?
+28. `omp.py build ... --om-home`: `check errors=0`, `raw index: ... errors=0`, diff matches the manifest,
+    `generator fail=0`, `commented_code_lines=0 syntax_errors=0`, `build: OK` (never `build: DRAFT`)?
 29. PC tests of the generated Lua of every changed logic path: all passed?
 30. `omp.py diff <previous> <new>`: only the intended changes?
 31. Does the package file name carry the new version, and do the `onInit` scripts log that version and date?

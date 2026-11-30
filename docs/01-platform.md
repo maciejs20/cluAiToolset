@@ -23,7 +23,7 @@ An installation has one or more controllers. Each one is a separate Lua state; n
 |---|---|---|---|
 | Main CLU | CLU Z-Wave (hardware type 0x13) | Owns TF-Bus modules, Z-Wave devices and virtual objects (timers, thermostats, presence, calendars); runs most logic. | Lua 5.3 with `package`, `coroutine`, `table`, `string`, `math`, `utf8` (confirmed on device). |
 | Gate | Gate HTTP, Gate Alarm, Gate Modbus (hardware type 0x12) | Integration controller: HTTP listener and requests, alarm or Modbus bridge; no own TF-Bus modules. | Reduced Lua: standard libraries are not usable as tables; only `clu.await` is confirmed on the `clu` object (confirmed on device). |
-| Wi-Fi device | Wi-Fi relay, Wi-Fi LED, Smart Plug | Single device that appears as its own controller. | Reduced, like a Gate. Scripts are allowed (design decision, op. 2026-11-30); test every library function on the device first. |
+| Wi-Fi device | Wi-Fi relay, Wi-Fi LED, Smart Plug (hardware types 0x21, 0x22, 0x23, 0x29) | Single device that appears as its own controller. OM treats it as a Gate-class controller: `main.lua` without a loop, the Wi-Fi settings line in `om.lua`, no persistent features (from OM code). | Reduced, like a Gate. Scripts are allowed (design decision, op. 2026-11-30); test every library function on the device first. |
 
 Differences between a main CLU and a Gate are listed in [06-clu-vs-gate.md](06-clu-vs-gate.md).
 
@@ -32,11 +32,12 @@ technical name is what the generated code uses.
 
 ## What runs on the controller
 
-OM generates three files per controller and sends them to the controller's volume `a:` (from OM code):
+OM generates three files per controller, plus one file per application if the project has any, and sends them to
+the controller's volume `a:` (from OM code):
 
 | File | Content |
 |---|---|
-| `main.lua` | Start-up: garbage collection, `require "user"`, `require "om"`, `checkAlive()`, `SYSTEM.Init()`, then on a main CLU an endless `SYSTEM.Loop()`. |
+| `main.lua` | Start-up: garbage collection, `require "user"`, `require "om"`, the definition of `checkAlive()` (OM calls it to check the controller), `SYSTEM.Init()`, then on a main CLU an endless `SYSTEM.Loop()`. |
 | `user.lua` | Every user script as a Lua function `function <script>(<params>)`, translated from OML. |
 | `om.lua` | Object declarations, user feature defaults, `setVar`/`getVar`, event handlers, the `OnInit` function. |
 
@@ -45,9 +46,12 @@ Load order consequences (confirmed in snapshot):
 - `user.lua` loads before `om.lua`. Top-level code in a script never runs at load time anyway (scripts are functions),
   but a helper you call during load must not touch technical objects: they do not exist yet.
 - Anything that needs the full object model (dynamic registrations, scans of `_G`) runs from the project's start-up
-  script. On a main CLU OM calls it at the end of `OnInit`; on a Gate it runs from the controller's second `OnInit`
-  event (event 1) (confirmed in snapshot).
-- User feature defaults are assigned when `om.lua` loads; persistent features are then restored by `STO99999`.
+  script. On a main CLU and a Wi-Fi device OM calls it at the end of the generated `OnInit` function (event 0). On a
+  Gate the OnInit event OM offers has index 1; its commands run in a separate handler `EventsFor_<CLU>_1`, not inside
+  the generated `OnInit` function (from OM code, confirmed in snapshot). Which of the two runs first on a Gate is
+  unconfirmed.
+- User feature defaults are assigned when `om.lua` loads; persistent features are then restored by `STO99999`,
+  before `OnInit` runs (from OM code).
   `OnInit` writes the initial values of object features and then calls the start-up script (confirmed in snapshot).
 - Sending a configuration restarts the controller. All Lua state (globals, dynamic registrations, runtime flags) is
   lost; persistent features are restored (below).
@@ -76,11 +80,13 @@ Gate:
 - Lua 5.3 with numbers in single precision (`float_epsilon` 1.19e-07 against 2.2e-16 on the main CLU, confirmed on
   device). A stored `UnixTime` of about 1.7e9 keeps only about 128 s resolution (unconfirmed): avoid time arithmetic
   on a Gate.
-- The library names report the type `metafunc` instead of `table`. Used successfully in production Gate scripts:
-  `tostring`, `tonumber`, `type`, `pairs`, `#`, `pcall`, `rawget`/`rawset`, `json.decode` (under `pcall`),
-  `clu.await`, `string.format`, `string.sub`, `table.insert`, `table.concat` (confirmed on device). Not yet seen
-  working on a Gate: `string.match`, `string.len`, `math.floor`, `math.abs` (unconfirmed). Test anything not in the
-  first list on the Gate before relying on it.
+- The library names report the type `metafunc` instead of `table`. Used successfully in production Gate scripts
+  and in a device probe: `tostring`, `tonumber`, `type`, `pairs`, `ipairs`, `#`, `pcall`, `rawget`/`rawset`,
+  `collectgarbage`, `json.decode` (under `pcall`), `clu.await`, `string.format`, `string.sub`, `table.insert`,
+  `table.concat` (confirmed on device). `package`, `os` and `bit32` are absent (`nil`); `require` works although
+  `package` is `nil`; the names `debug` and `io` exist, whether they are usable is unknown (confirmed on device).
+  Not yet seen working on a Gate: `string.match`, `string.len`, `math.floor`, `math.abs` (unconfirmed). Test
+  anything not in the first list on the Gate before relying on it.
 - `collectgarbage("count")` about 130 KB on a Gate HTTP, about 54 KB on a Gate Alarm (memory in use, confirmed on
   device).
 
@@ -116,7 +122,8 @@ embedded features, events), `system.xml`, the generated `user.lua`, the OM devic
 
 `OBJECT` is a table with `new`, `add_event`, `set`, `get`, `execute`, `equal`. `OBJECT.equal` is broken: it returns
 true for two different objects (confirmed on device). Compare global technical objects with `==`, which works.
-Never call `OBJECT:new` on a running system: it creates real firmware objects bound to hardware.
+`OBJECT:new` is the constructor `om.lua` uses for the objects of the configuration (from OM code). An object a script
+creates with it is unknown to OM; what it does on the controller is unconfirmed, and `oml_lint` warns about it.
 
 ## Events
 
@@ -156,22 +163,29 @@ Never call `OBJECT:new` on a running system: it creates real firmware objects bo
 
 ## Persistence
 
-- A user feature with "persist" set survives a restart on the main CLU: OM registers it with the storage object
-  `STO99999` (`STO99999:execute(4, "<feature>")` for each persistent feature and `STO99999:execute(2, "<feature>")`
-  for each other feature in `om.lua`; from OM code, confirmed in snapshot; the meaning of method 2 is unconfirmed).
-  The stored value is restored when `om.lua` loads, before `OnInit`; values are copied to storage every
-  `ClientsPollInterval` (default 1 s) (unconfirmed). A feature whose value is `nil` at registration is not stored
-  (unconfirmed): give persistent features a default value.
-- On a Gate a persistent feature kept its value across a restart (confirmed on device, operator report
-  2026-11-30). The Gate's `om.lua` has no storage object (confirmed in snapshot); how the Gate stores the value is
-  not known.
+- OM offers "persist" only on a CLU Z-Wave (hardware type 0x13) with interface version 0x1FF or newer; only there
+  it writes the storage object `STO99999` into `om.lua` (from OM code, confirmed in snapshot). A CLU Z-Wave on an
+  older interface, a Gate and a Wi-Fi device get no persist option and no storage code, so their user features
+  start at the initial value after a restart (from OM code). An earlier report of a Gate keeping such a value was
+  probably about the main CLU (op. 2026-11-30). `omplib.add_feature` refuses "persist" on every other controller.
+- On such a CLU a user feature with "persist" set survives a restart. `om.lua` calls
+  `STO99999:execute(4, "<feature>")` for each persistent feature, which registers it and restores its stored value, and
+  `STO99999:execute(2, "<feature>")` for each other feature, which deletes a stored value, so clearing "persist"
+  drops the old value at the next start (from OM code; method numbering from the firmware dump, unconfirmed on
+  current firmware). The stored value is restored when `om.lua` loads, before `OnInit`; values are copied to storage
+  every `ClientsPollInterval` (default 1 s) (unconfirmed).
+- OM refuses "persist" for a feature of type OTHER (from OM code). The firmware stores only number, text and boolean
+  values; a feature whose value is `nil` or a table is not stored (unconfirmed, firmware dump): give persistent
+  features a default value. OM's user-feature window shows the storage usage and has a button that erases the
+  storage (`STO99999:execute(3, 1)`, from OM code).
 - Plain Lua globals (`rawset(_G, ...)`) are runtime-only and lost at restart.
 - Calendars (rule and state), thermostat settings and event scheduler rules are kept by the firmware in its own
-  settings store and written about every 15 s (unconfirmed).
+  settings store and written about every 15 s (unconfirmed). OM's clear-configuration action empties this store
+  (from OM code).
 - `OnInit` writes the initial values from the project into every configured object feature at each start
-  (confirmed in snapshot), including the log level. For thermostats this rewrites `PointValue`,
-  `HolidayModeValue`, `Hysteresis`, `Min` and `Max`; only values `OnInit` does not write (for example `Mode`) can
-  survive a restart (unconfirmed).
+  (confirmed in snapshot), including the log level. For thermostats this rewrites every configured feature except
+  `State` and `Mode`, the schedule `Data` included (list in [05-objects-and-devices.md](05-objects-and-devices.md));
+  only values `OnInit` does not write can survive a restart (unconfirmed).
 - The state of presence objects, timers and other virtual objects after a restart depends on their configuration;
   do not assume a fixed start value. A user feature keeps its value only when "persist" is set in OM
   (op. 2026-11-30).

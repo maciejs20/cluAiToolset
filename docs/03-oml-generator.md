@@ -19,12 +19,14 @@ with the real generator, unless marked otherwise.
 5. The path is a call when `(` follows (a space before `(` is allowed), an assignment when `=`, `+=`, `-=`, `*=` or
    `/=` follows (not `==`, `<=`, `>=`, `~=`), otherwise a read.
 6. A line that cannot be translated (unknown controller, object, feature, method or script; `->` in a comment that
-   is not a valid OML path; wrong form) makes the controller's configuration invalid: the Send command stops with
-   "contains errors in the configuration. Configuration will not be sent" (OM refused such sends, confirmed on
-   device, operator report 2026-11-30). The generator's error names the instruction; whether the Send dialog shows
-   it is unconfirmed. Nothing is silently dropped.
-7. OM never checks Lua syntax. Generated code that does not compile is sent as it is. Every generated script must
-   pass `luac -p` (`tools/check_generated.py`).
+   is not a valid OML path; wrong form) makes the controller's configuration invalid. OM checks this when the project
+   is saved or changed and when a script editor closes, and marks the controller in the tree. The Send command then
+   stops with "contains errors in the configuration. Configuration will not be sent"; the dialog names the controller
+   and its address, the whole wrong line and the script (or the object and event). Nothing is silently dropped.
+   OM refused such sends (confirmed on device, operator report 2026-11-30).
+7. OM has no Lua parser: an untranslatable OML line is the only reason it refuses a send. A plain Lua error (a
+   missing `end`, an unbalanced bracket) is sent as it is and fails on the controller when the file loads. Every
+   generated script must pass `luac -p` (`tools/check_generated.py`); nothing else catches these errors.
 
 | OML in the script | Generated Lua |
 |---|---|
@@ -52,9 +54,11 @@ Breaking one of these either blocks the send or produces code that is wrong at r
 checks the ones a program can check.
 
 1. Keep OML paths whole: never split a path across lines, never put spaces around `->`.
-2. No `->` in any comment, also not inside `--[[ ]]` and not after code on the same line. The generator translates
-   OML inside comments: a path that is not valid for the project blocks the send, a valid one is translated inside
-   the comment. Neither is useful.
+2. No `->` in any comment, also not inside `--[[ ]]`, not after code on the same line and not in a commented-out
+   statement. The generator translates OML paths inside comments: a path with a name that does not exist (also
+   `a -> b`, `step 1->2`) makes OM refuse the configuration, a valid one is translated inside the comment (the space
+   after a translated read is dropped). `oml_lint` reports every `->` in a comment as an error (design decision,
+   op. 2026-11-30): it cannot know which names exist. Write "of" or "to" instead.
 3. An assignment to an OML path takes the rest of the line as its value, up to the first unbalanced `)`. Write every
    assignment to an OML path alone on its line:
    - `if x then CLU221000001->tempLiving = 1 end` becomes `setVar("tempLiving", 1 end)`: a syntax error;
@@ -72,30 +76,47 @@ checks the ones a program can check.
    invalid code, while `\"` and `\t` work. Avoid backslashes in such strings.
 7. A placeholder-like text `"#0#"` in a line with OML collides with the generator's own placeholders.
 8. Names of scripts, parameters, user features and objects match `^[A-Za-z_][A-Za-z0-9_]*` (whole name): ASCII
-   letters, digits and underscore, not starting with a digit, not only underscores. No length limit was found.
+   letters, digits and underscore, not starting with a digit, not only underscores. A user feature name has at most
+   100 characters; OM sets no length limit for the other names.
 9. Reserved names (compared without regard to case, 74 entries): Lua keywords and standard globals (`and break do else
    elseif end false for function if in local nil not or repeat return then true until while _G _VERSION arg assert
    collectgarbage coroutine debug error getmetatable io ipairs jit load loadfile math module next os package pairs
    pcall print rawequal rawget rawset require select setmetatable string table tonumber tostring type unpack xpcall
    boolean number thread userdata`) and `toboolean`, `setVar`, `getVar`, `OnInit`, `STO99999`, `_type`, `goto`,
-   `Discovered CLU`, `Object Manager`, `Visual Builder`, `myGrenton`, `this`, `log`, `value`. OM checks this list
-   for object names only; the generator copies `local value = 1`, `local log`, `local this` or `load(...)` in a script
-   unchanged (op. 2026-11-30), so `oml_lint` only warns about them. A script function or global that overwrites a
-   global of the generated code or of Lua (`setVar`, `OnInit`, `print`) is an error. The folder
-   labels of the OM interface language (English `Scripts`, `Applications`, Polish `Skrypty`, `Aplikacje`) and names
-   of existing tree objects are refused as well; the toolset refuses the English and Polish labels in every case.
-10. Uniqueness: a module object or controller name must not exist anywhere in the project. The same user feature
-    name may exist on two controllers (each controller is a separate Lua state; confirmed in snapshot,
-    op. 2026-11-30), but not twice on one. A script name must not be a feature, object or script of its controller
-    or the controller name (and not equal to a controller method name written in lower case); the toolset is stricter
-    and keeps script names unique in the whole project. Parameter names are unique within the script and not a
-    feature of the controller.
+   `Discovered CLU`, `Object Manager`, `Visual Builder`, `myGrenton`, `this`, `log`, `value`, plus the folder labels
+   of the OM interface language (English `Scripts`, `Applications`, Polish `Skrypty`, `Aplikacje`). OM checks this
+   list for every name it gives (controllers, objects, scripts, script parameters, user features), never for
+   identifiers inside script text: the generator copies `local value = 1`, `local log`, `local this` or `load(...)`
+   unchanged (checked with the real generator). The toolset refuses these names for everything it creates and
+   `oml_lint` warns about them in script text (design decision, op. 2026-11-30); the English and Polish labels are
+   refused in every case. A script function or global that overwrites a global of the generated code or of Lua
+   (`setVar`, `OnInit`, `print`) is an error.
+10. Uniqueness, per kind of name ("ci": compared without regard to case, "cs": case-sensitive):
+
+    | Name of | Must differ from |
+    |---|---|
+    | user feature | other user features, built-in features and script parameters of the same controller; every tree object of the project (all ci) |
+    | script | built-in and user features (ci), methods (method name in lower case), virtual objects and IO (cs) and scripts (ci) of its controller; the controller name (cs) |
+    | virtual object (rename) | features and methods (ci) and objects (cs) of its controller; the controller name |
+    | IO object, controller | features and methods of its controller; every tree object of the project (cs) |
+    | script parameter | other parameters of the script and built-in or user features of the controller (cs) |
+
+    The same user feature name may exist on two controllers, each a separate Lua state
+    (confirmed in snapshot, op. 2026-11-30). The toolset is stricter in one place (design decision): script names are
+    unique in the whole project, and every name it creates is compared without regard to case.
 11. User features are plain Lua globals. A script global or function with the same name overwrites the feature.
     `setVar` uses a global named `t` internally, so never use a global `t`.
-12. Use OML names in production code. Raw `obj:get/set/execute(index)` is for diagnostics; in production only with
-    the operator's consent and with indexes from the device interface of the exact firmware version.
-13. Stay with the forms the generator emits (`get`, `set`, `execute`, `setVar`, `getVar`); OM can map only these back
-    when it reads a configuration from a controller.
+12. Write OML, never the generated forms. Raw `obj:get/set/execute/add_event(index)`, `setVar` and `getVar` in a
+    script bypass OM's checks and depend on index numbers that change with the module interface: they are forbidden
+    (`oml_lint` error; design decision, op. 2026-11-30). The only exception is an explicit order of the operator; the
+    script then carries a header line `-- RAW-ALLOWED: op. YYYY-MM-DD <reason>`, `oml_lint` reports its raw forms as
+    warnings, and every `omp.py build` of a package that contains it checks the indexes against the interfaces of the
+    project's modules (`system-gm.json`): an index the object's interface lacks stops the build; a call on an object
+    known only at run time gives a warning that names the script, the index and its meaning on every class the script
+    names, so the operator can check it again after a module or firmware change. `omp.py raw <project>` runs the same
+    check. `<controller>:execute(0, "<text>")`, the generator's remote-call form, is accepted.
+13. When OM reads a configuration back from a controller, it maps only the forms its generator writes. This is
+    about OM mapping configurations back, not a reason to write generated forms in a script (rule 12).
 
 ## `this`
 
@@ -129,8 +150,9 @@ required argument of a method with two or more parameters is refused; an empty c
 checked; an optional parameter (for example a ramp time) can be left out.
 
 The generator takes indexes from OM's device interface files for the controller's firmware and hardware type and
-version, not from `system-gm.json` (that file is an export OM writes; it is useful to read indexes, it does not
-drive generation).
+version, not from `system-gm.json`. That file is an export OM writes with every save: per object it lists the
+features, methods and events of the object's interface with their indexes (confirmed in snapshot), so the toolset
+reads indexes from it (`tools/interfaces.py`); it does not drive generation.
 
 ## Script parameters
 
@@ -158,10 +180,10 @@ end
 
 Each command of an event is one OML line, translated on the controller that owns the event. The event handler is a
 function without parameters (`EventsFor_<object>_<index>()`), so event arguments never reach the commands. The OM
-editor allows 4 commands per event (1 when edited from a Visual Builder component); the generator itself has no
-limit, and a real project held an event with 5 commands. The toolset writes at most 4 and `omp.py check` warns about
-more (op. 2026-11-30): move such commands into a script. Put logic into a script and let the event call it with
-literal arguments.
+editor allows 4 commands per event (1 when edited from a Visual Builder component); neither the generator nor the
+Send check counts them, and a real project held an event with 5 commands. The toolset writes at most 4 and
+`omp.py check` warns about more (op. 2026-11-30): move such commands into a script. Put logic into a script and let
+the event call it with literal arguments.
 
 ## Remote calls
 
@@ -200,8 +222,11 @@ Run-time behaviour of remote calls is in [01-platform.md](01-platform.md#remote-
 
 ## Generated files
 
-- `main.lua` (main CLU): `require "user"` and `require "om"` with garbage collection around them, `checkAlive()`,
-  `SYSTEM.Init()`, then an endless `SYSTEM.Loop()`. On a Gate `main.lua` ends after `SYSTEM.Init()`.
+- `main.lua` (main CLU): `require "user"` and `require "om"` with garbage collection around them, the definition of
+  `checkAlive()` (OM calls it to check the controller), `SYSTEM.Init()`, then an endless `SYSTEM.Loop()`. On a
+  Gate-class controller (Gate, Wi-Fi device) `main.lua` has no loop and ends after `SYSTEM.Init()`. An application
+  adds `dofile` and `init()` lines for its own file.
+- One `<application>.lua` per application instance, if the project has any.
 - `user.lua`: one function per script. No script runs when the file loads.
 - `om.lua` (main CLU), in this order: firmware and hardware header; the storage object `STO99999`; `_type = {}`; the
   own controller and a proxy for every other controller (`OBJECT:new(1, ...)`); virtual objects; modules
@@ -210,10 +235,17 @@ Run-time behaviour of remote calls is in [01-platform.md](01-platform.md#remote-
   the initial values of controller, module and virtual object features (a thermostat Source bound to a user feature
   is stored as Lua text, for example `getVar("tempLiving")`) and then runs the OnInit event commands (the start-up
   script); `add_event(0, OnInit)`; finally, at load time, `STO99999:execute(4, "<feature>")` for each persistent
-  user feature and `STO99999:execute(2, "<feature>")` for each other one (meaning of method 2 unconfirmed).
-- `om.lua` on a Gate: objects via `GATE:new` (HttpRequest 121, HttpListener 120, Timer 6), no storage object, and
-  the controller line with its network settings including the Wi-Fi password in clear text (empty when the project
-  sets none). Treat a Gate's `om.lua`
-  as a secret.
-- Objects of an inactive module are declared with `--INACTIVE`; event commands that target them are prefixed the same
-  way; script lines are not changed.
+  user feature (register it and restore its stored value) and `STO99999:execute(2, "<feature>")` for each other one
+  (delete a stored value, so clearing "persist" drops the old value at the next start; method numbering from the
+  firmware dump, unconfirmed on current firmware). The storage object and these lines are written only for a
+  controller of hardware type 0x13 (CLU Z-Wave) with interface version 0x1FF or newer.
+- `om.lua` on a Gate-class controller (Gate, Wi-Fi device): objects via `GATE:new` (HttpRequest 121, HttpListener
+  120, Timer 6), no storage object, and the controller line with its network settings including the Wi-Fi password
+  in clear text (empty when the project sets none). Treat such an `om.lua` as a secret.
+- Inactive module: in the event part, a command that targets an object of an inactive module gets `--INACTIVE` and so
+  does the `add_event` line of such an object's event (the handler function stays); `OnInit` sets no initial values
+  for its objects; script lines are not changed (checked with the real generator). From OM code only: the module and
+  IO declarations get `--INACTIVE`, and an inactive module none of whose objects is used anywhere is left out of
+  `om.lua`. Send gives only a warning for an `if` line that names such an object. What a script line calling such an
+  object does at run time (its global is `nil`) is unconfirmed. `tools/check_generated.py` reports every `--INACTIVE`
+  line in the scripts and in `_events.lua`.
