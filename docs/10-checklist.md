@@ -4,7 +4,8 @@ Answer every item with yes, or write down why it does not apply. A "no" stops th
 
 ## Source and scope
 
-1. Is the base the newest package, and did the operator confirm there are no unsaved OM changes since?
+1. Is the base the newest package, and did the operator confirm that nothing was changed in OM since that package
+   (or are those changes carried into the base)?
 2. If a diagnostic pack exists: does the generated Lua of the base match the controller's `user.lua`?
 3. Are only scripts in `scripts/<controller>/` edited (never `user.lua`, `om.lua`, `main.lua`, `CONFIG.JSON`,
    `system-gm.json`, `properties.xml`)?
@@ -14,7 +15,8 @@ Answer every item with yes, or write down why it does not apply. A "no" stops th
 
 ## Generator rules
 
-7. Is every OML command on one line, and no OML path split across lines?
+7. Is no OML path split across lines, is every assignment to an OML path alone on its line without a comment after
+   it, and (style) one OML command per line?
 8. Does no comment (also inside `--[[ ]]`) contain `->`?
 9. Do new names match `^[A-Za-z_][A-Za-z0-9_]*`, avoid reserved words and collide with nothing?
 10. Are sources ASCII with LF line ends?
@@ -30,31 +32,34 @@ Answer every item with yes, or write down why it does not apply. A "no" stops th
     and critical classes?
 17. Are handlers idempotent (double event, timer catch-up)?
 18. Is state that must survive a restart in a persistent user feature, and is runtime state only in `_G`?
-19. After a restart, is every state that an event switched on reconciled (presence starts at 0)?
+19. After a restart, is every state that an event switched on compared with the current state and fixed (start
+    values depend on the configuration)?
+20. Does no new timer run a script more often than every few minutes (events before polling, op. 2026-11-30)?
 
 ## Controllers and communication
 
-20. Does Gate code use only base functions confirmed on Gate?
-21. Do parameters to another controller pass through declared communication features, never through built Lua text?
-22. Are order-dependent remote calls on a Gate wrapped in `clu.await`?
-23. Are remote results checked for `nil` and `"error"`?
-24. Are only changes sent between controllers, with a resend after the receiver restarts?
-25. Does every HTTP listener path set `StatusCode` and `ResponseBody` and call `SendResponse()`, without `Clear()`
+21. Does Gate code use only base functions confirmed on Gate?
+22. Are run-time values for another controller first copied into a user feature of the calling controller, never
+    passed as locals, parameters or built Lua text?
+23. Are order-dependent remote calls on a Gate wrapped in `clu.await`?
+24. Are remote results checked for `nil` and `"error"`?
+25. Are only changes sent between controllers, with a resend after the receiver restarts?
+26. Does every HTTP listener path set `StatusCode` and `ResponseBody` and call `SendResponse()`, without `Clear()`
     afterwards?
 
 ## Package and tests
 
-26. `oml_lint`: 0 errors on every changed script?
-27. `omp.py build ... --om-home`: `check errors=0`, diff matches the manifest, `generator fail=0`,
+27. `oml_lint`: 0 errors on every changed script?
+28. `omp.py build ... --om-home`: `check errors=0`, diff matches the manifest, `generator fail=0`,
     `commented_code_lines=0 syntax_errors=0`, `build: OK`?
-28. PC tests of the generated Lua of every changed logic path: all passed?
-29. `omp.py diff <previous> <new>`: only the intended changes?
-30. Does the package file name carry the new version, and do the `onInit` scripts log that version and date?
-31. Did the build report `send flag: set on <every changed controller>`?
+29. PC tests of the generated Lua of every changed logic path: all passed?
+30. `omp.py diff <previous> <new>`: only the intended changes?
+31. Does the package file name carry the new version, and do the `onInit` scripts log that version and date?
+32. Did the build report `send flag: set on <every changed controller>`?
 
 ## Hand-over
 
-32. Does the README list the operator's OM steps, the send targets, the expected log lines and a device test?
-33. Does the report state what was tested on the PC, what only on the device, and what was not checked?
-34. Is every unfixed anomaly recorded in the backlog with evidence?
-35. Does no file, log or report contain the project key, passwords, certificates or private network data?
+33. Does the README list the operator's OM steps, the send targets, the expected log lines and a device test?
+34. Does the report state what was tested on the PC, what only on the device, and what was not checked?
+35. Is every unfixed anomaly recorded in the backlog with evidence?
+36. Does no file, log or report contain the project key, passwords, certificates or private network data?

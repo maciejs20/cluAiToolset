@@ -17,6 +17,8 @@ operator sends it, and it never checks the Lua syntax of the generated code (see
 [03-oml-generator.md](03-oml-generator.md)). The generator run finds both before the package reaches the operator.
 `check_generated.py` compares each generated file with its source and lists every source code line that appears
 commented out (`COMMENTED <controller> <script> [...]`), every `--INACTIVE` line and every file `luac -p` rejects.
+OM 1.13.1 has a code path that comments out an untranslatable line, but its script generation never uses it (from OM
+code); the check guards against it and catches `--INACTIVE` lines and OML translated inside comments.
 
 Visual (diagram) scripts have no Lua text: the generator run reports them as `VISUAL` and they are not a failure.
 
@@ -36,8 +38,8 @@ Test the generated Lua, not the source: it is what the controller runs, and the 
 5. Run with `lua tests/...` (Lua 5.3; `python3 -I tools/luatools.py` prints the binary). The example is
    `tests/lua/test_harness_example.lua` with the fixture `tests/fixtures/generated/switchLamp.lua`.
 
-Names of technical objects in generated code are the project's (`THE2118`, `PRE9079`); read them from the generated
-file. Tests live in the change folder (`zmiany/<step>/test/`) and are rerun when the script changes again.
+Names of technical objects in generated code are the project's (for example `THE0001`, `PRE0001`); read them from
+the generated file. Tests live in the change folder (`zmiany/<step>/test/`) and are rerun when the script changes again.
 
 ## Package integrity ("nothing lost")
 
@@ -50,8 +52,9 @@ package you built and the package the operator saves after importing it.
 
 The README of a change lists numbered steps with concrete names and expected values, for example:
 
-1. After the send, within 2 minutes: `onInit: start CLU, projekt 2.3.0 z 2026-11-30` and
-   `onDelayedStart: ..., projekt 2.3.0 z 2026-11-30`.
+1. After the send, within 2 minutes: on the main CLU `onDelayedStart: ..., project 1.4.0 built 2026-01-15` (its
+   `onInit` line is often missing, confirmed on device), on the Gate `onInit: start Gate_HTTP, project 1.4.0 built
+   2026-01-15`.
 2. Open the living-room window: `thermo_living` shows the holiday value after the window event; close it: the
    schedule value returns.
 

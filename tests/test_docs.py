@@ -31,7 +31,7 @@ REQUIRED = [
     ('get wrong index returns nil', '01-platform.md', r'returns `nil` without an error'),
     ('OBJECT.equal broken', '01-platform.md', r'`OBJECT.equal` is broken'),
     ('user.lua before om.lua', '01-platform.md', r'`user.lua` loads before `om.lua`'),
-    ('main.lua 5 s rule', '01-platform.md', r'about 5 seconds'),
+    ('main.lua 5 s rule', '01-platform.md', r'about 5\s+seconds'),
     ('missing libraries', '01-platform.md', r'`debug`, `io`, `os`, `bit32`'),
     ('Gate reduced environment', '06-clu-vs-gate.md', r'metafunc'),
     ('clu.await', '06-clu-vs-gate.md', r'clu\.await'),
@@ -46,18 +46,19 @@ REQUIRED = [
     ('remote call returns simple values', '01-platform.md', r'sends back only the last value'),
     ('remote timeout error', '01-platform.md', r'the caller gets the string `error`'),
     ('no Lua text from external data', '04-writing-scripts.md', r'Never build Lua text from external data'),
-    ('remote parameters via own feature', '04-writing-scripts.md', r'copy it into a user feature of the calling controller'),
+    ('remote parameters via own feature', '04-writing-scripts.md',
+     r'copy it into a user feature of the calling controller'),
     ('listener response without Clear', '04-writing-scripts.md', r'Do not call `Clear\(\)` after `SendResponse\(\)`'),
     ('json.decode under pcall', '04-writing-scripts.md', r'`json.decode` on Gate only under `pcall`'),
     ('feature write raises no event', '01-platform.md', r'Writing a user feature raises\s+no event'),
     ('persist via storage', '01-platform.md', r'STO99999:execute\(4'),
-    ('toboolean', '05-objects-and-devices.md', r'`toboolean`: `nil`, `0` and `"false"` are false'),
+    ('toboolean', '05-objects-and-devices.md', r'`toboolean`: `nil`, `0`, `"0"`'),
     ('fetchValues not JSON', '05-objects-and-devices.md', r'Do not parse it as\s+JSON'),
     ('SwitchOn milliseconds', '05-objects-and-devices.md', r'`SwitchOn\(14400\)` is 14\.4 s'),
     ('presence seconds', '05-objects-and-devices.md', r'`SetTimeout` \(s\)'),
     ('LED sequence', '05-objects-and-devices.md', r'`SetMaxValue\(pwm\)`'),
     ('value ranges', '05-objects-and-devices.md', r'\| Dimmer \(DIMM\) \| 0\.\.1 \|'),
-    ('presence restart starts at 0', '05-objects-and-devices.md', r'every presence object starts at 0'),
+    ('restart state depends on configuration', '01-platform.md', r'after a restart depends on their configuration'),
     ('thermostat indexes', '05-objects-and-devices.md', r'`HolidayModeStop`\s+execute 6'),
     ('timer catch-up', '01-platform.md', r'catch up'),
     ('event queue limits', '01-platform.md', r'command queue of 2048'),
@@ -65,7 +66,7 @@ REQUIRED = [
     ('start-up log lines missing', '01-platform.md', r'often missing in collected logs'),
     ('xstream ids', '02-project-package.md', r'reference="N"'),
     ('scripts list', '02-project-package.md', r'not in this list is not sent'),
-    ('send flag isDirty', '02-project-package.md', r'Every package must set the flag of each controller it changes'),
+    ('send flag isDirty', '02-project-package.md', r'Every package must set the flag\s+of each controller it changes'),
     ('project key secret', '11-safety.md', r'`keyBytes`, `ivBytes`'),
     ('never overwrite omp', '11-safety.md', r'Never overwrite an `\.omp` file'),
     ('version in package name', '07-workflow.md', r'MINOR for new functions, PATCH for fixes'),
@@ -81,7 +82,7 @@ REQUIRED = [
     ('coroutine pool 256', '01-platform.md', r'256 coroutines'),
     ('memory in use not free', '01-platform.md', r'reports the memory Lua uses, not the free memory'),
     ('log nil raises error', '01-platform.md', r'raises an error'),
-    ('Gate no persistence', '06-clu-vs-gate.md', r'"persist" has no effect'),
+    ('Gate persistence', '06-clu-vs-gate.md', r'persistent feature kept its value across a restart'),
     ('Gate om.lua wifi secret', '03-oml-generator.md', r'Wi-Fi password in clear text'),
     ('log stream port 23', '09-diagnostics.md', r'TCP port 23'),
     ('TelnetLogLevel', '09-diagnostics.md', r'`TelnetLogLevel`'),
@@ -90,6 +91,14 @@ REQUIRED = [
     ('questions one at a time', '07-workflow.md', r'Ask the user one question at a time'),
     ('events before polling', '04-writing-scripts.md', r'## Events before polling'),
     ('PC tests on generated code', '08-testing.md', r'Test the generated Lua, not the source'),
+    ('bare object reference refused', '03-oml-generator.md', r'a bare object reference does not'),
+    ('comment after OML assignment', '03-oml-generator.md', r'a comment after the value'),
+    ('feature name per controller', '03-oml-generator.md', r'same user feature\s+name may exist on two controllers'),
+    ('event commands limit warning', '03-oml-generator.md', r'`omp.py check` warns about\s+more'),
+    ('listener status codes', '04-writing-scripts.md', r'403 for a wrong key'),
+    ('LED_CCT class', '05-objects-and-devices.md', r'LED_CCT'),
+    ('DOUT Switch index', '05-objects-and-devices.md', r'Switch=0, SwitchOn=1, SwitchOff=2'),
+    ('log level recommendation', '09-diagnostics.md', r'The toolset recommends no level'),
 ]
 
 EXAMPLE_SERIALS = {'CLU221000001', 'CLU521000001'}   # the only controller serials the docs may show
@@ -165,7 +174,17 @@ def label_violations(text):
     return bad
 
 
+LABEL_TABLE_ROW = re.compile(r'^\| design decision \|', re.M)
+
+
 class TrustLabelTest(unittest.TestCase):
+    def test_labels_are_defined_once(self):
+        where = [p.name for p in doc_files() if LABEL_TABLE_ROW.search(p.read_text(encoding='utf-8'))]
+        self.assertEqual(where, ['01-platform.md'])
+        text = (DOCS / '01-platform.md').read_text(encoding='utf-8')
+        self.assertIn('| design decision | A way of working this toolset prescribes: an operator decision or '
+                      'established practice.', text)
+
     def test_label_like_phrases_use_the_allowed_labels(self):
         bad = []
         for path in doc_files():

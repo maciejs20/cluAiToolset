@@ -15,7 +15,7 @@ Nie musisz programować ani wpisywać żadnych poleceń.
    > Przygotuj ten folder do pracy z moim domem Grenton. Narzędzia są tu: https://github.com/maciejs20/cluAiToolset
 
 Claude sam pobierze narzędzia i sprawdzi, czego brakuje na komputerze. Jeśli trzeba coś doinstalować, zapyta
-o zgodę i zrobi to za Ciebie. Działa na Windows, macOS i Linuksie.
+o zgodę i zrobi to za Ciebie. Narzędzia są sprawdzone na Linuksie; na Windows i macOS jeszcze ich nie testowano.
 
 ## Jak to wygląda na co dzień
 
@@ -45,8 +45,9 @@ wrócić do starszej wersji. Po wysłaniu sterownik zapisuje w swoim logu numer 
 
 - **Zmiany w Object Managerze.** Jeśli coś zmieniłeś w Object Managerze od ostatniego pliku od Claude, zapisz projekt
   i powiedz o tym Claude. Inaczej nowy plik nie miałby Twoich zmian.
-- **Log sterownika.** Gdy Claude musi zobaczyć, co robi sterownik, poprosi o zgodę na podłączenie się do jego logu
-  i powie, jak włączyć logowanie w Object Managerze. Niczego na sterowniku nie zmienia.
+- **Log sterownika.** Gdy Claude musi zobaczyć, co robi sterownik, poprosi o wklejenie logu albo zaproponuje, że
+  sam podłączy się do logu sterownika, i wyjaśni, co to oznacza. Podłączy się dopiero po Twojej zgodzie i niczego na
+  sterowniku nie zmienia. Bez włączonego w Object Managerze poziomu logowania sterownik nie wysyła żadnego logu.
 - **Twoje dane.** Plik projektu zawiera klucz zabezpieczający Twoją instalację. Nie wysyłaj go obcym i nie wrzucaj
   do internetu.
 - **Czego Claude nie zrobi sam.** Nowych modułów i obiektów (np. timer, termostat, czujnik obecności) oraz usuwania

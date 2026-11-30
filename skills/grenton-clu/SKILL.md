@@ -17,7 +17,9 @@ packages) is your job and stays hidden from them.
 - The only things the user does: Object Manager steps that the tools cannot do (open the project file, add a new
   object, send the configuration), described click by click, and physical checks in the house ("open the window,
   tell me if the light blinks"). Scripts, user features, object properties and event commands you change yourself.
-- To see what a controller does, read its log yourself with `tools/clu_log.py` after asking for permission.
+- To see what a controller does, ask the user to paste its log, or propose to read it from port 23 with
+  `tools/clu_log.py` and explain in one sentence what that does; connect only after the user agrees. Without a log
+  level set on the controller in Object Manager there is no log at all.
 - Ask one question at a time with the question tool (buttons), never as plain text. Explain the matter without
   technical detail: what changes in the house, what the user must do, what the risk is; each option says what
   happens if chosen; the recommended option comes first. Only when there are very many questions, ask them together
@@ -40,7 +42,8 @@ When the user asks to prepare a folder, or the toolset is not found:
    in `~/.claude/skills/grenton-clu` (on Windows `%USERPROFILE%\.claude\skills\grenton-clu`) with the toolset path
    written in and checks Java and Lua; `--check` only checks. The README tells Claude the same, because the user's
    first prompt arrives before this skill exists.
-2. Check and, with permission, install: Python 3.10+, Java 11+, Lua 5.3 (`python3 -I <toolset>/tools/luatools.py`
+2. Check and, with permission, install: Python 3.10+, a Java development kit 11+ (not needed when the Java bundled
+   with Object Manager works), Lua 5.3 (`python3 -I <toolset>/tools/luatools.py`
    reports it; macOS `brew install lua@5.3` (the keg-only paths are found automatically), Windows LuaBinaries 5.3
    (`lua-5.3.6_Win64_bin.zip`), Linux the package manager or
    `luatools.py --fetch`).
@@ -62,10 +65,11 @@ Read `<toolset>/docs/07-workflow.md` (the process), `03-oml-generator.md`, `04-w
 
 1. Code changes go only into `scripts/<controller>/<script>.lua` of an unpacked package. Never edit `user.lua`,
    `om.lua`, `main.lua`, `CONFIG.JSON`, `system-gm.json` or `properties.xml`.
-2. One OML command per line; never split an OML path; never write `->` in a comment.
-3. Object Manager refuses a send when a line cannot be translated and never checks the Lua syntax of what it
-   generates. Every change is checked with the real generator before hand-over: `commented_code_lines=0` and
-   `syntax_errors=0`.
+2. Never split an OML path; an assignment to an OML path stands alone on its line, with no comment after it; never
+   write `->` in a comment; one OML command per line (style).
+3. Object Manager refuses a send when a line cannot be translated (confirmed on device) and never checks the Lua
+   syntax of what it generates (from OM code). Every change is checked with the real generator before hand-over:
+   `commented_code_lines=0` and `syntax_errors=0`.
 4. The result is always a new package `projekt-<x.y.z>.omp` with the next version, built with
    `python3 -I <toolset>/tools/omp.py build <manifest> --om-home <OM dir>`. Never overwrite an `.omp` file, never hand
    over loose script files. The build must report `send flag: set on <every changed controller>`,
@@ -75,18 +79,21 @@ Read `<toolset>/docs/07-workflow.md` (the process), `03-oml-generator.md`, `04-w
    `clu.await` on Gates for ordered calls). Never build Lua text from external data.
 6. Never print or commit the project key (`keyBytes`, `ivBytes`), certificates or console credentials. Never send a
    command that changes a controller; connecting to a controller's log stream needs the user's permission.
-7. Every statement you make about controller behaviour carries its trust label (confirmed on device,
-   confirmed in snapshot, from OM code, design decision, unconfirmed). Do not invent rules; say when something is not known.
+7. Every statement you make about controller behaviour carries its trust label (defined in `01-platform.md`:
+   confirmed on device, confirmed in snapshot, from OM code, design decision, unconfirmed). Do not invent rules; say when
+   something is not known. A verified fact outweighs a rule built on a premise the fact disproves.
 8. Logic reacts to events; never add a timer that runs a script every few seconds. Delays are checked at the next
    event or in an existing slow group (`04-writing-scripts.md`, events before polling).
-9. Record the user's decisions with their date in the house folder (`backlog.md` or the change README).
+9. Record the user's decisions with their date in the house folder (`backlog.md` or the change README). When the
+   house folder is a git repository, ask the user before each commit.
 
 ## Process in short
 
-1. Newest package in `projekt/`; ask whether Object Manager holds unsaved changes; unpack into a work folder;
+1. Newest package in `projekt/`; ask whether anything was changed in Object Manager since that package; unpack into
+   a work folder;
    `omp.py check` for the baseline.
-2. Read the scripts, callers and event commands involved; when the task is about behaviour, read the controller log
-   first (`09-diagnostics.md`).
+2. Read the scripts, callers and event commands involved; when the task is about behaviour, get the controller log
+   first (pasted by the user or read with permission, `09-diagnostics.md`).
 3. Plan: scripts, user features, properties, Object Manager steps for the user, version number, expected log lines.
 4. Write the code in `zmiany/<step>_<date>/<controller>/` with `backup_oryginal/`; bump `PROJECT_VERSION` in the
    `onInit` scripts; `oml_lint.py`.

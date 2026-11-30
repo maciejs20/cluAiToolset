@@ -6,6 +6,8 @@
   the whole installation. Never print, copy, log, quote or commit it.
 - Packages (`.omp`) and diagnostic packs contain that key. Keep them out of public repositories; the `.gitignore` of
   this toolset excludes them.
+- `system-gm.json` also holds the `projectKey`. The `om.lua` of a Gate or Wi-Fi device can hold the Wi-Fi password in
+  clear text, and every package keeps copies of it under `diagnostics/`. Never print or quote them.
 - The controller volume holds the cloud private key and certificates. Never read or copy them.
 - Service console credentials are not stored in any file of this toolset.
 - Do not put IP addresses, serial numbers or names of a real installation into this toolset's documentation; use the

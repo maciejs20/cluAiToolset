@@ -5,9 +5,10 @@ reported as not done; nothing is "probably fine".
 
 ## 0. Prerequisites
 
-- Python 3.10 or newer (`python3`). Only the standard library is used. Every command in these docs is run by Claude, not typed by the
-  user; on Windows the launcher is `py -3` instead of `python3`.
-- Java 11 or newer on PATH (tested with Java 25) for the generator check.
+- Python 3.10 or newer (`python3`). Only the standard library is used. Every command in these docs is run by Claude, not
+  typed by the user; on Windows the launcher is `py -3` instead of `python3`.
+- A Java development kit 11 or newer for the generator check. The runner uses the Java bundled with Object Manager
+  when it can, otherwise the one on PATH (tested with Java 25).
 - An Object Manager installation (the version that will send the configuration; tested with OM 1.13.1). Pass its
   directory as `--om-home` or set `OM_HOME`.
 - Lua 5.3 (`luac` and `lua`) for syntax checks and PC tests: macOS `brew install lua@5.3`, Windows LuaBinaries 5.3
@@ -24,19 +25,21 @@ reported as not done; nothing is "probably fine".
   the recommended option first. Explain the matter without technical detail: what changes in the house, what the
   user must do, what the risk is. Only when there are very many questions, ask them together in the most efficient
   form.
-- Check a behaviour report ("the light did not switch on") against the controller log first: read it with
-  `tools/clu_log.py` after asking the user for permission ([09-diagnostics.md](09-diagnostics.md#logs)), or use the
-  log lines the user pastes.
+- Check a behaviour report ("the light did not switch on") against the controller log first. Ask the user to paste
+  the log, or propose to read it from port 23 with `tools/clu_log.py` and explain what that does; connect only after
+  the user agrees ([09-diagnostics.md](09-diagnostics.md#logs)). Without a log level set on the controller
+  (`TelnetLogLevel`) there is no log at all.
 
 ## 2. Pick the source
 
 1. Find the newest package (`projekt-<x.y.z>.omp`, newest version and date). If the operator changed anything in OM
    since that package, ask them to save the project (or export a diagnostic pack) and use that file.
 2. Unpack it into a fresh directory: `python3 -I tools/omp.py unpack <package> <dir>`.
-3. If a diagnostic pack exists, prove that the package is what runs: generate the Lua
+3. If a diagnostic pack exists, check that the scripts of the package are what runs: generate the Lua
    (`python3 -I tools/om_generate.py --om-home <OM> <dir> <out>`) and compare each function with `user.lua` from the
    pack (`python3 -I tools/compare_user_lua.py <user.lua> <out>/<controller> [--diff]`: SAME, DIFFERS, ONLY_DEPLOYED,
-   ONLY_PACKAGE per function). Report every difference instead of merging silently.
+   ONLY_PACKAGE per function). This compares the script functions only, not event handlers or property values in
+   `om.lua`. Report every difference instead of merging silently.
 4. Run `python3 -I tools/omp.py check <dir>` and note the existing warnings (baseline).
 
 ## 3. Read before writing
@@ -85,7 +88,8 @@ Details in [08-testing.md](08-testing.md).
 python3 -I tools/omp.py build zmiany/<step>/manifest.json --om-home <OM directory>
 ```
 
-Required result lines: `check: errors=0`, `diff: removed=0 ... (matches manifest)`, `generator: ok=<n> fail=0`,
+Required result lines: `check: errors=0`, `send flag: set on <every changed controller>`,
+`diff: removed=0 ... (matches manifest)`, `generator: ok=<n> fail=0`,
 `commented_code_lines=0 syntax_errors=0`, `pack: ... removed=0`, `package: re-read OK`, `build: OK <file>`.
 A build with `--no-transpile` is a draft and is never handed over.
 
@@ -104,14 +108,15 @@ Write `zmiany/<step>/README.md` (in the operator's language) with:
 - the PC checks with their result lines and time;
 - what was not checked (always at least: behaviour on the device).
 
-When the house folder is a git repository, commit the change folder (without packages); the user is never asked to
-use git. Report to the operator: result first, then the open items (actions,
-decisions, missing data), one line each.
+When the house folder is a git repository, ask the user before each commit, then commit the change folder (without
+packages); the user never has to use git (op. 2026-11-30). Report to the operator: result first, then the open items
+(actions, decisions, missing data), one line each.
 
 ## 9. After the operator sends the configuration
 
-- Ask for the logs of the first minutes and of the test. Confirm the version line, then each expected functional
-  line.
+- Get the log of the first minutes and of the test (pasted by the user, or read from port 23 with the user's
+  permission). Confirm the version line (on a main CLU expect it from the delayed-start script, the `onInit` line is
+  often missing), then each expected functional line.
 - If the operator sends a new package or diagnostic pack later, run `omp.py diff` against your package to see what
   they changed in OM before the next change.
 

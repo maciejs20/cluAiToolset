@@ -1,8 +1,9 @@
 # Writing scripts
 
 Rules and patterns for script sources. They apply to every controller; Gate specifics are in
-[06-clu-vs-gate.md](06-clu-vs-gate.md). The hard generator rules (one OML command per line, no `->` in comments,
-names, reserved words) are in [03-oml-generator.md](03-oml-generator.md) and are not repeated here.
+[06-clu-vs-gate.md](06-clu-vs-gate.md). The generator rules (no `->` in comments, an OML assignment alone on its
+line, names, reserved words) and the style rule of one OML command per line are in
+[03-oml-generator.md](03-oml-generator.md) and are not repeated here.
 
 ## Scope of a change
 
@@ -84,15 +85,17 @@ plog("panel=" .. tostring(panel) .. " other=" .. tostring(other) .. " -> " .. to
   A failed sensor read leads to the safe state (no action, or the documented fallback).
 - No anonymous functions; handlers and helpers are named (`function autoOffOnChange(sender, event_args)`).
 - Short single-purpose functions (aim for 60 lines at most); one statement per line; no one-line `if`.
-- No needless local alias of a Grenton object (`local lamp = CLU221000001->lamp` is not an object, it is a read).
-- Helper names never collide with technical names (`DIM9980`) or reserved words.
+- No local alias of a Grenton object: OM refuses `local lamp = CLU221000001->lamp` (a bare object reference); read
+  a feature (`CLU221000001->lamp->Value`) or call a method instead.
+- Helper names never collide with technical names (`DIM0001`) or reserved words.
 - `pcall` around every dynamic `get`, `execute` and `add_event` on an object found at run time.
 - State shared between scripts or kept between calls of one script lives in `_G` under a name with a leading
   underscore, written with `rawset(_G, "_name", v)` and read with `rawget`. It is runtime-only.
 - White and black lists are keyed by technical name with the friendly name as a comment:
-  `DOU9201 = true, -- garage_light`.
+  `DOU0001 = true, -- garage_light`.
 - Indentation 2 spaces, ASCII only, LF line ends, final newline.
-- Code comments say why, not what. English or Polish without diacritics, consistently within a project.
+- Code comments say why, not what. Any language in ASCII, consistently within a project; the toolset does not
+  prescribe one (op. 2026-11-30).
 
 ## Logging
 
@@ -102,8 +105,10 @@ plog("panel=" .. tostring(panel) .. " other=" .. tostring(other) .. " -> " .. to
   happened. For repeating error states log once per change of state (keep the last state code in `_G`).
 - Format numbers with `tostring` (or `string.format` on the main CLU); the log is text.
 - The order of log lines does not prove the order of execution.
-- Print the package version at start: `onInit` logs `projekt <version> z <date>` and stores it in `_G`, and a script
-  that runs about a minute later (first timer pass) logs it again, because start-up lines are often not collected.
+- Print the package version at start: `onInit` logs a line with the version and date of the package (for example
+  `project <version> built <date>`; the log language is free) and stores it in `_G`, and a script that runs about a
+  minute later (first timer pass) logs it again, because start-up lines are often not collected (design decision).
+  On a main CLU the `onInit` line was missing after a send while the delayed line arrived (confirmed on device).
 
 ## Built-in features first
 
@@ -137,28 +142,32 @@ Rules that follow:
   parameter or an expression with caller-side values: the other controller evaluates the text in its own globals,
   where they do not exist, and OM does not warn.
 - To pass a run-time value, first copy it into a user feature of the calling controller, then use that feature as
-  the argument or value. Create such features in OM with the right type (the names are free; for example one NUMBER
-  and one STRING feature per controller that calls others). Do not change the feature until the call has completed:
-  the receiver reads it back when it runs the call. On a Gate wrap the call in `clu.await(...)`.
+  the argument or value. The toolset adds such features to the package (NUMBER or STRING; the names are free, for
+  example one NUMBER and one STRING feature per controller that calls others). Do not change the feature until the
+  call has completed: the receiver reads it back when it runs the call. On a Gate wrap the call in `clu.await(...)`
+  when the order of operations matters (op. 2026-11-30); `clu.await` waits at most 800 ms, then the script ends
+  without the rest of its work (Grenton knowledge base).
 - Never build Lua text from external data (HTTP bodies, MQTT, user input) and send it to another controller.
 - Treat a remote result as unreliable: check `tonumber(x)` and `nil`; `"error"` means timeout or failure (a set or
-  execute may still have run). Never use a remote read in code that cannot yield.
+  execute may still have run; unconfirmed). Never use a remote read in code that cannot yield.
 - String literals that go into a remote call must not contain a backslash or a line break.
 - Send only changes. Every remote call is compiled on the receiver; a Gate that forwards many commands for every
   incoming message loads the main CLU. Keep the last sent value per target in `_G` on the sender and plan a resend
-  after the receiver restarts (detect it, for example, by a user feature without persist that is 0 after a start).
+  after the receiver restarts (detect it, for example, by the receiver's `Uptime` or by a user feature without
+  persist that holds its default after a start).
 
 ```lua
--- on Gate_HTTP, started by the OnRequest event of the HTTP listener object "listener": hand a validated number
--- from the request to the main CLU through the Gate feature paramNumber (NUMBER) and answer on every path
+-- on Gate_HTTP, started by the OnRequest event of the HTTP listener object "listener": hand a validated dimmer
+-- level (0..1) from the request to the main CLU through the Gate feature paramNumber (NUMBER) and answer on every
+-- path; clu.await because the answer must follow the change
 local body = Gate_HTTP->listener->RequestBody
 local level = nil
 if type(body) == "table" then
   level = tonumber(body["level"])
 end
-if level == nil then
+if level == nil or level ~= level or level < 0 or level > 1 then
   Gate_HTTP->listener->StatusCode = 400
-  Gate_HTTP->listener->ResponseBody = "level missing"
+  Gate_HTTP->listener->ResponseBody = "level must be a number 0..1"
   Gate_HTTP->listener->SendResponse()
   return
 end
@@ -174,11 +183,13 @@ Gate_HTTP->listener->SendResponse()
 Order: validate, execute, respond.
 
 - Every path, also every validation failure, sets `StatusCode` and `ResponseBody` and calls `SendResponse()`.
-  400 for bad data, 401 for a wrong key, 404 for an unknown target.
+  400 for bad data, 403 for a wrong key, 404 for an unknown target. Use only the codes the listener supports: 200,
+  201, 202, 204, 205, 400, 403, 404, 405, 406, 408, 409, 410 (from OM code; 401 is not on the list).
 - Do not call `Clear()` after `SendResponse()`: it erased the response body on a device test (confirmed on device).
 - Check the request: `type(body) == "table"`, the key, every field with `tostring`/`tonumber`.
 - Respond before slow remote work (temperature writes, remote reads) so the client does not time out, but after the
-  work the client must be able to rely on.
+  work the client must be able to rely on. A `clu.await` that times out (800 ms) ends the script before it responds
+  (Grenton knowledge base).
 - `json.decode` on Gate only under `pcall`. With `ResponseType` JSON a request's `ResponseBody` may already be a
   table; check `StatusCode` and the type before use.
 
@@ -190,20 +201,22 @@ example one handler on many lights. It works (confirmed on device) under these r
 - Register only after the object model exists: from a script called by `onInit`, never at load time.
 - Register exactly once per runtime: guard with a `_G` flag (`if rawget(_G, "_autoOffRegistered") == true then
   return end` written as a full block) and set the flag after success. There is no way to remove a handler; a second
-  registration adds a second handler.
+  registration adds a second handler (unconfirmed, firmware dump).
 - `add_event` returns `nil` also on success: judge by `pcall`: `local ok = pcall(obj.add_event, obj, 0, handler)`.
 - Pass a named global function. Never anything else as the handler argument.
-- The `sender` argument is a light userdata: `sender == DIM9980` and `rawequal` are false although it is the same
-  object, while `tostring(sender) == tostring(DIM9980)` (confirmed on device). Build the map
+- The `sender` argument is a light userdata: `sender == DIM0001` and `rawequal` are false although it is the same
+  object, while `tostring(sender) == tostring(DIM0001)` (confirmed on device). Build the map
   `tostring(object) -> descriptor` in the current runtime; never store the strings; never call methods on `sender`.
 - Never read the value from `event_args`; call `descriptor.object:get(0)` under `pcall`.
-- Event index 0 is `OnValueChange` for DIMM, LEDRGB, LED_CHANNEL and DOUT (confirmed on device); check `system-gm.json` for
-  any other class.
+- Event index 0 is `OnValueChange` for DIMM, LEDRGB, LED_CHANNEL and DOUT (confirmed on device); check `system-gm.json`
+  for any other class.
 - Opt-in lists for relays (DOUT) and every critical class (fans, gates, pumps, power): never attach to all relays
-  found in `_G`. Lights may be detected by name pattern with an exclusion list.
+  found in `_G`. Lights may be detected by name pattern with an exclusion list, but the name prefix does not give
+  the class: an `LED` object can be an RGBW parent, a channel or an LED_CCT object, whose `get(0)` is the colour
+  temperature ([05-objects-and-devices.md](05-objects-and-devices.md#lights-and-relays)).
 - Keep the handler tiny: no remote calls, no logging per event, no table creation per event. Every value change of a
-  registered object costs a queue entry and a coroutine; fades produce many changes. Count calls in a `_G` counter and
-  log the count periodically when you need to know the load.
+  registered object costs a queue entry and a coroutine; fades produce many changes (unconfirmed, firmware dump). Count
+  calls in a `_G` counter and log the count periodically when you need to know the load.
 
 ## Device control sequences
 
@@ -213,7 +226,8 @@ replace a proven sequence by a single method that "should do the same".
 ## Forbidden
 
 - Own endless loops (`while true do`), busy waiting, long `for` loops in handlers.
-- `os`, `io`, `debug`, `bit32`, `require`, `load`, `loadstring`, `dofile`.
+- `os`, `io`, `debug`, `bit32`, `require`. Avoid `load`, `loadfile` and `dofile`: they load code at run time that
+  neither the generator nor `luac` checks (`oml_lint` warns).
 - `OBJECT:new`, `OBJECT.equal`, internal names (`lua_timer_*`, `_fresk`, `luaHlp_*`).
 - Persisting runtime addresses, flags or locks.
 - Editing `main.lua`, `om.lua`, `user.lua`, `CONFIG.JSON`, `system-gm.json`, `properties.xml`.

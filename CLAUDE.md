@@ -7,8 +7,9 @@ for changing Grenton CLU/Gate configurations. Rules for using the toolset on an 
 ## Content rules
 
 - Every statement in `docs/` and the skill is a fact with a trust label (confirmed on device, confirmed in
-  snapshot, from OM code, design decision, unconfirmed; defined in `docs/01-platform.md`). No invented rules, no
-  unlabelled opinions. A "design decision" needs an operator decision with its date.
+  snapshot, from OM code, design decision, unconfirmed; defined only in `docs/01-platform.md`). No invented rules, no
+  unlabelled opinions. A "design decision" is an operator decision or established practice; it needs no date
+  (op. 2026-11-30). A verified fact outweighs a rule built on a premise the fact disproves (op. 2026-11-30).
 - Every behavioural claim carries a trust label; do not claim access to vendor sources. Never copy vendor code;
   write own examples. Facts of a real installation (serials, addresses, names) never enter the repository; the
   forbidden-content test reads extra patterns from a private file outside it (`CLUAI_PRIVATE_PATTERNS`, default
