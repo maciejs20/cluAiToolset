@@ -159,6 +159,8 @@ def _evaluate(r, visual):
 
 def main(argv):
     """CLI wrapper around generate()."""
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     args = list(argv[1:])
     om_home = os.environ.get('OM_HOME')
     if '--om-home' in args:

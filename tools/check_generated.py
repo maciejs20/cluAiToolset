@@ -7,6 +7,7 @@ OM versions or inactive modules can produce.
 Usage: python3 -I check_generated.py <generated_dir> <project_scripts_dir> [luac]
 Exit code: 0 when commented_code_lines=0 and syntax_errors=0 (or n/a), 1 otherwise.
 """
+from collections import Counter
 import os
 from pathlib import Path
 import subprocess
@@ -17,20 +18,30 @@ TRIVIAL = ('end', 'else', 'do', 'then')
 
 
 def commented_lines(generated_path, source_path):
-    """Returns generated lines that are a source code line turned into a comment, or an --INACTIVE line."""
+    """Returns generated lines that are a source code line turned into a comment, or an --INACTIVE line.
+    A generated comment that the source also has as a comment is not flagged; when the generated code holds more such
+    comments than the source, the extra ones are."""
     gen = [line.strip() for line in Path(generated_path).read_text(encoding='utf-8').split('\n')]
     src_text = Path(source_path).read_text(encoding='utf-8', errors='replace').replace('\r', '')
     code = set()
+    comments = Counter()
     for line in src_text.split('\n'):
         s = line.strip()
-        if s and not s.startswith('--') and s not in TRIVIAL:
+        if s.startswith('--'):
+            comments[s[2:].strip()] += 1
+        elif s and s not in TRIVIAL:
             code.add(s)
     bad = []
+    seen = Counter()
     for line in gen:
         if line.startswith('--INACTIVE'):
             bad.append(line)
-        elif line.startswith('--') and line[2:].strip() in code:
-            bad.append(line)
+            continue
+        text = line[2:].strip()
+        if line.startswith('--') and text in code:
+            seen[text] += 1
+            if seen[text] > comments[text]:
+                bad.append(line)
     return bad
 
 
@@ -47,6 +58,8 @@ def _luac_fails(luac, path, clu, name):
 
 def main(argv):
     """Runs both checks over every <CLU>/<script>.lua of the generated dir and prints the summary line."""
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     out, src = argv[1], argv[2]
     luac = argv[3] if len(argv) > 3 else None
     commented = 0
