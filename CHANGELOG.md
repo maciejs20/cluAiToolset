@@ -2,6 +2,49 @@
 
 All notable changes of cluAiToolset. Format: Keep a Changelog; versions: SemVer.
 
+## [0.3.0] - 2026-11-30
+
+### Summary
+
+Every behavioural claim was checked against Object Manager 1.13.1 (real generator runs, device interface files),
+real project snapshots, controller logs and operator reports. Checked by unit tests only; not run on macOS or
+Windows and not built against a real project in this version.
+
+### Changed
+
+- Two OML commands on one line are a warning: the generator translates both.
+- Names from the Object Manager reserved list (`value`, `log`, `this`) are warnings in scripts: the generator
+  accepts them. Overwriting a global of the generated code or of Lua stays an error.
+- `load`, `loadfile` and `dofile` are warnings: they load code that no check sees.
+- The same user feature name may be added on two controllers, as Object Manager allows.
+- The project check warns about an event with more than 4 commands; the toolset still writes at most 4.
+- The Gate library list of the linter holds only functions seen working on a Gate.
+- Trust label "design decision" means an operator decision or established practice and needs no date.
+
+### Fixed
+
+- The linter reports a comment after an assignment to an OML path; the generated code would not compile.
+- The linter no longer says the generator "may" read OML in a comment: Object Manager refuses the configuration.
+
+### Documentation
+
+- Wrong claims corrected: relay method indexes, the order of start-up steps, persistence on Gates (it works), a
+  bare object reference in a local (refused), backslashes in remote calls, the HTTP status code for a wrong key
+  (403), log level features per controller type, the end of `main.lua`.
+- Removed the claim that thermostat holiday mode survives a restart and that presence objects start at 0 after a
+  restart (operator: never seen; start state depends on the configuration). The required facts "presence restart
+  starts at 0" and "Gate no persistence" were replaced for that reason.
+- Claims known only from the firmware dump are marked unconfirmed.
+- Logs: Claude asks for a pasted log or proposes a connection to port 23 and connects only after consent; no
+  recommended log level; the diagnostic script is an example; Claude asks before each commit in the house folder.
+- Wi-Fi devices may run scripts; the service console list of forbidden commands is longer and `netstat` is gone.
+- LED_CCT objects described; example technical names and log lines replaced with invented ones.
+- README says Windows and macOS are not tested yet; the module index lists every tool and its tests.
+
+### Plan
+
+- Check the open review questions with the operator and build a real package with this version.
+
 ## [0.2.0] - 2026-11-30
 
 ### Summary
