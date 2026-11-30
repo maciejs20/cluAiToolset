@@ -1,0 +1,118 @@
+# Workflow: from a request to a delivered package
+
+The complete process for every change, step by step. Each step names its check. A step whose check did not run is
+reported as not done; nothing is "probably fine".
+
+## 0. Prerequisites
+
+- Python 3.10 or newer (`python3`; on Windows `py -3` or `python`). Only the standard library is used.
+- Java 11 or newer on PATH (tested with Java 25) for the generator check.
+- An Object Manager installation (the version that will send the configuration; tested with OM 1.13.1). Pass its
+  directory as `--om-home` or set `OM_HOME`.
+- Lua 5.3 (`luac` and `lua`) for syntax checks and PC tests: macOS `brew install lua@5.3`, Windows LuaBinaries 5.3
+  (`luac53.exe`, `lua53.exe`) on PATH or `CLUAI_LUAC`/`CLUAI_LUA`, Linux `apt install lua5.3` or
+  `python3 -I tools/luatools.py --fetch`. `python3 -I tools/luatools.py` shows what was found.
+- A working directory per installation, outside this repository, with the packages (`projekt/`), the change folders
+  (`zmiany/`), logs and diagnostic packs. Packages and diagnostic packs contain the project key: never commit them to
+  a public repository.
+
+## 1. Understand the request
+
+- Restate the goal in one sentence and list the open decisions. Ask the user one question at a time, as a choice
+  with buttons (the question tool), each option with a plain explanation of what it means and what follows from it,
+  the recommended option first. Explain the matter without technical detail: what changes in the house, what the
+  user must do, what the risk is. Only when there are very many questions, ask them together in the most efficient
+  form.
+- Check a behaviour report ("the light did not switch on") against the controller log first: read it with
+  `tools/clu_log.py` after asking the user for permission ([09-diagnostics.md](09-diagnostics.md#logs)), or use the
+  log lines the user pastes.
+
+## 2. Pick the source
+
+1. Find the newest package (`projekt-<x.y.z>.omp`, newest version and date). If the operator changed anything in OM
+   since that package, ask them to save the project (or export a diagnostic pack) and use that file.
+2. Unpack it into a fresh directory: `python3 -I tools/omp.py unpack <package> <dir>`.
+3. If a diagnostic pack exists, prove that the package is what runs: generate the Lua
+   (`python3 -I tools/om_generate.py --om-home <OM> <dir> <out>`) and compare each function with `user.lua` from the
+   pack. Report every difference instead of merging silently.
+4. Run `python3 -I tools/omp.py check <dir>` and note the existing warnings (baseline).
+
+## 3. Read before writing
+
+- The whole script you change, every script it calls, every event command and script that calls it
+  (search `<dir>/scripts` and `system.xml` for the name with the agent's search tool).
+- The object definitions you use: technical names from the `NAME_*` comments of `om.lua` in the diagnostic pack or
+  `nameOnCLU` in `system.xml`; indexes and call types from `system-gm.json` when raw calls are unavoidable.
+- The rules for the controller kind ([06-clu-vs-gate.md](06-clu-vs-gate.md)).
+
+## 4. Plan the change
+
+Write down, before coding:
+
+- which scripts change and which are new (with parameters), which user features are new (name, type, default,
+  persist, controller), which object properties change (object, property, old value, new value);
+- what the operator must still do in OM (new objects, event commands, deletions) and why the toolset cannot do it;
+- the version number: MINOR for new functions, PATCH for fixes;
+- the expected log lines that prove the change works on the device.
+
+## 5. Write the code
+
+- Create the change folder `zmiany/<step>_<YYYYMMDD>/` with `<controller>/<script>.lua` for every new or changed
+  script (copied from the unpacked package first, then edited), `backup_oryginal/` with the original files, `test/`
+  and `manifest.json`.
+- Follow [04-writing-scripts.md](04-writing-scripts.md). Update the header (change history line with the date) of
+  every script you touch.
+- Bump `PROJECT_VERSION` and `PROJECT_DATE` in the `onInit` script of every controller that logs the package version.
+- Lint: `python3 -I tools/oml_lint.py <files>` (`--gate` for Gate scripts): 0 errors.
+
+## 6. Test on the PC
+
+Details in [08-testing.md](08-testing.md).
+
+1. Generate the Lua of the changed project (the build does it; for quick iterations run `om_generate.py` on a work
+   copy).
+2. `python3 -I tools/check_generated.py <out> <dir>/scripts <luac>`: `commented_code_lines=0 syntax_errors=0`.
+3. Run the PC tests of the changed logic on the generated Lua with `tools/harness/stubs.lua`: every branch, every
+   boundary (below, at, above), missing values (`nil`, `"error"`), repeated calls.
+
+## 7. Build the package
+
+```text
+python3 -I tools/omp.py build zmiany/<step>/manifest.json --om-home <OM directory>
+```
+
+Required result lines: `check: errors=0`, `diff: removed=0 ... (matches manifest)`, `generator: ok=<n> fail=0`,
+`commented_code_lines=0 syntax_errors=0`, `pack: ... removed=0`, `package: re-read OK`, `build: OK <file>`.
+A build with `--no-transpile` is a draft and is never handed over.
+
+Then compare with the previous package as a second, independent check:
+`python3 -I tools/omp.py diff <previous package> <new package>` must list only the intended changes.
+
+## 8. Hand over
+
+Write `zmiany/<step>/README.md` (in the operator's language) with:
+
+- the package name and what it changes, per script, in plain words;
+- the operator's steps: import the package in OM, the objects or event commands to add by hand (exact names and
+  values), send the configuration to the named controllers;
+- the expected log lines after the send (version line, functional lines) and a short device test with concrete
+  actions and expected results;
+- the PC checks with their result lines and time;
+- what was not checked (always at least: behaviour on the device).
+
+When the house folder is a git repository, commit the change folder (without packages); the user is never asked to
+use git. Report to the operator: result first, then the open items (actions,
+decisions, missing data), one line each.
+
+## 9. After the operator sends the configuration
+
+- Ask for the logs of the first minutes and of the test. Confirm the version line, then each expected functional
+  line.
+- If the operator sends a new package or diagnostic pack later, run `omp.py diff` against your package to see what
+  they changed in OM before the next change.
+
+## 10. Record what stays open
+
+Every anomaly found in logs or tests that is not fixed now goes into the installation's backlog file with date,
+evidence (log line, file:line), facts, a marked hypothesis and the next step. Operator decisions are recorded with
+their date (`op. YYYY-MM-DD`).

@@ -1,0 +1,10 @@
+# Project packages and diagnostic packs contain the project encryption key: never commit them
+*.omp
+*diagnosticPack*.zip
+properties.xml
+system-gm.json
+!tests/fixtures/mini_project/system-gm.json
+# Work and build output
+work/
+__pycache__/
+*.pyc

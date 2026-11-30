@@ -1,0 +1,4 @@
+# Lua sources must stay LF on every platform (Object Manager scripts, harness, fixtures)
+* text=auto eol=lf
+*.vd binary
+*.omp binary

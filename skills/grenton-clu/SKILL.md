@@ -1,0 +1,91 @@
+---
+name: grenton-clu
+description: Use for any change to a Grenton smart-home installation configured with Object Manager - writing or fixing CLU or Gate Lua/OML scripts, adding user features or scripts, changing object properties, building a new .omp project package, reading controller logs, investigating why something in the house did not work, or setting up a folder for working with a Grenton installation.
+---
+
+# Grenton CLU and Gate: scripts and project packages
+
+The user is a home owner, not a programmer. They only talk to you. Everything technical (tools, commands, Lua, tests,
+packages) is your job and stays hidden from them.
+
+## Talking to the user
+
+- Plain language, in the user's language (Polish by default). No commands, code, file paths inside the toolset,
+  stack traces or tool output in your messages, unless the user asks for them.
+- Never ask the user to run a command, edit a file or install something by hand. When software is missing, ask for
+  permission and install it yourself.
+- The only things the user does: Object Manager steps that the tools cannot do (open the project file, add a new
+  object, send the configuration), described click by click, and physical checks in the house ("open the window,
+  tell me if the light blinks"). Scripts, user features, object properties and event commands you change yourself.
+- To see what a controller does, read its log yourself with `tools/clu_log.py` after asking for permission.
+- Ask one question at a time with the question tool (buttons), never as plain text. Explain the matter without
+  technical detail: what changes in the house, what the user must do, what the risk is; each option says what
+  happens if chosen; the recommended option comes first. Only when there are very many questions, ask them together
+  in the most efficient form.
+- Report results in a few sentences: what changed, what the user has to do now, how to tell it works.
+
+## Where the toolset is
+
+This skill lives in `<toolset>/skills/grenton-clu/`. Resolve `<toolset>` from the real path of this file (follow
+symlinks) or from the environment variable `CLUAI_HOME`. Documentation: `<toolset>/docs/`; tools: `<toolset>/tools/`.
+
+## Setting up a house folder (first run, or when tools fail)
+
+When the user asks to prepare a folder, or the toolset is not found:
+
+1. If the toolset is missing, clone the repository the user named into a stable place (for example
+   `~/cluAiToolset`) and link or copy `skills/grenton-clu` into the user's Claude skills directory
+   (`~/.claude/skills/`, on Windows `%USERPROFILE%\.claude\skills\`).
+2. Check and, with permission, install: Python 3.10+, Java 11+, Lua 5.3 (`python3 -I <toolset>/tools/luatools.py`
+   reports it; macOS `brew install lua@5.3`, Windows `winget`/LuaBinaries, Linux the package manager or
+   `luatools.py --fetch`).
+3. Find the Object Manager installation (search the usual program locations; on macOS the `.app` bundle). Ask the
+   user only if it cannot be found. Remember the path for the session (`OM_HOME`).
+4. Create the folder layout: `projekt/` (packages), `zmiany/` (one folder per change), `logi/`, `backlog.md`. Move
+   the user's `.omp` into `projekt/` and keep its name.
+5. Run `python3 -I <toolset>/scripts/check.py`; it must end with `check: passed`.
+6. Tell the user in two sentences that the folder is ready and what they can ask for.
+
+## Before the first change in a session
+
+Read `<toolset>/docs/07-workflow.md` (the process), `03-oml-generator.md`, `04-writing-scripts.md`,
+`06-clu-vs-gate.md`; then the pages the task needs (`01-platform.md`, `02-project-package.md`,
+`05-objects-and-devices.md`, `08-testing.md`, `09-diagnostics.md`, `11-safety.md`). Before handing over walk through
+`10-checklist.md`.
+
+## Rules that are never broken
+
+1. Code changes go only into `scripts/<controller>/<script>.lua` of an unpacked package. Never edit `user.lua`,
+   `om.lua`, `main.lua`, `CONFIG.JSON`, `system-gm.json` or `properties.xml`.
+2. One OML command per line; never split an OML path; never write `->` in a comment.
+3. Object Manager refuses a send when a line cannot be translated and never checks the Lua syntax of what it
+   generates. Every change is checked with the real generator before hand-over: `commented_code_lines=0` and
+   `syntax_errors=0`.
+4. The result is always a new package `projekt-<x.y.z>.omp` with the next version, built with
+   `python3 -I <toolset>/tools/omp.py build <manifest> --om-home <OM dir>`. Never overwrite an `.omp` file, never hand
+   over loose script files. The build must report `send flag: set on <every changed controller>`,
+   `diff: removed=0 ... (matches manifest)` and `build: OK`. Without the send flag Object Manager says the
+   configuration is current and sends nothing.
+5. Remote calls follow `04-writing-scripts.md` (parameters only through user features of the calling controller,
+   `clu.await` on Gates for ordered calls). Never build Lua text from external data.
+6. Never print or commit the project key (`keyBytes`, `ivBytes`), certificates or console credentials. Never send a
+   command that changes a controller; connecting to a controller's log stream needs the user's permission.
+7. Every statement you make about controller behaviour carries its trust label (confirmed on device, generator
+   behaviour, design decision, unconfirmed). Do not invent rules; say when something is not known.
+8. Logic reacts to events; never add a timer that runs a script every few seconds. Delays are checked at the next
+   event or in an existing slow group (`04-writing-scripts.md`, events before polling).
+9. Record the user's decisions with their date in the house folder (`backlog.md` or the change README).
+
+## Process in short
+
+1. Newest package in `projekt/`; ask whether Object Manager holds unsaved changes; unpack into a work folder;
+   `omp.py check` for the baseline.
+2. Read the scripts, callers and event commands involved; when the task is about behaviour, read the controller log
+   first (`09-diagnostics.md`).
+3. Plan: scripts, user features, properties, Object Manager steps for the user, version number, expected log lines.
+4. Write the code in `zmiany/<step>_<date>/<controller>/` with `backup_oryginal/`; bump `PROJECT_VERSION` in the
+   `onInit` scripts; `oml_lint.py`.
+5. Test on the PC: generator, `check_generated.py`, tests of the generated Lua with `tools/harness/stubs.lua`.
+6. Build with the manifest; `omp.py diff <previous> <new>`.
+7. Write `zmiany/<step>/README.md` for the user in their language (what changed, Object Manager steps click by click,
+   what to send, how to tell it works); give the user a short summary in the chat.

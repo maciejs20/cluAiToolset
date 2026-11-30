@@ -1,0 +1,185 @@
+"""oml_lint: static checks of Object Manager script sources (Lua with OML lines) before generation.
+
+Catches the mistakes that make Object Manager refuse the configuration, that produce Lua the generator does not
+check, or that break the controller at run time.
+Usage: python3 -I oml_lint.py [--gate] <file.lua> ...   (--gate: the file runs on a Gate controller)
+Exit code 1 when any ERROR is found. Library use: lint_text(text, gate=False) -> list of (level, line, message).
+"""
+import re
+import sys
+from pathlib import Path
+
+import os as _os  # noqa: E402
+sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from omplib import OM_RESERVED, RESERVED  # noqa: E402  (one reserved-name list for the whole toolset)
+
+# names a script must not define or assign: reserved by OM or used by the generated code (case-insensitive), except
+# the standard Lua functions a script legitimately calls but never defines
+LUA_KEYWORDS = {'and', 'break', 'do', 'else', 'elseif', 'end', 'false', 'for', 'function', 'if', 'in', 'local', 'nil',
+                'not', 'or', 'repeat', 'return', 'then', 'true', 'until', 'while', 'goto'}
+OML_ASSIGN_RE = re.compile(r'\w+->\w+(?:->\w+%?)?\s*([+\-*/]?)=(?!=)')
+GATE_UNCONFIRMED_LIBS = ('string.', 'table.', 'math.', 'coroutine.', 'utf8.')
+# library functions confirmed in operation on a Gate HTTP (docs/06-clu-vs-gate.md)
+GATE_CONFIRMED = ('string.format', 'string.match', 'string.sub', 'string.len', 'table.insert', 'math.floor',
+                  'math.abs')
+FORBIDDEN = [
+    (re.compile(r'\b(os|io|debug|bit32)\.'), 'library not available on the controller (os, io, debug, bit32)'),
+    (re.compile(r'\brequire\b'), 'require is not available in user scripts'),
+    (re.compile(r'\b(load|loadstring|dofile|loadfile)\s*\('), 'dynamic code loading is forbidden'),
+    (re.compile(r'\bwhile\s+true\s+do\b'), 'own endless loop starves the controller; use Timer objects'),
+    (re.compile(r'\bOBJECT\.equal\b'), 'OBJECT.equal is broken (always true); compare technical objects with =='),
+    (re.compile(r'\blua_timer_'), 'internal timer functions are not an API; use Timer objects'),
+    (re.compile(r'\b_fresk\b'), '_fresk is an internal global of the thermostat mechanism'),
+    (re.compile(r'\bOBJECT\s*:\s*new\b|\bOBJECT\.new\b'), 'creating objects at run time is forbidden'),
+]
+WARNINGS = [
+    (re.compile(r'\bevent_args\s*\[\s*1\s*\]'), 'event_args[1] is unreliable (dimmer value is corrupt); read the '
+                                                'feature with get() instead'),
+    (re.compile(r'\bfunction\s*\('), 'anonymous function; use a named function'),
+    (re.compile(r'^\s*if\b.*\bthen\b\s*\S.*\bend\s*$'), 'one-line if; write a full block'),
+    (re.compile(r'\bprint\s*\('), 'print is not the controller log; use logInfo'),
+]
+
+
+def split_code_comment(line, in_long):
+    """Splits a line into (code, comment, still_in_long_bracket) honouring quotes and --[[ ]] blocks."""
+    if in_long:
+        end = line.find(']]')
+        if end < 0:
+            return '', line, True
+        line = line[end + 2:]
+    code = []
+    i = 0
+    quote = None
+    while i < len(line):
+        ch = line[i]
+        if quote:
+            code.append(ch)
+            if ch == '\\':
+                code.append(line[i + 1:i + 2])
+                i += 2
+                continue
+            if ch == quote:
+                quote = None
+        elif ch in ('"', "'"):
+            quote = ch
+            code.append(ch)
+        elif line.startswith('--', i):
+            rest = line[i:]
+            if rest.startswith('--[[') and ']]' not in rest[4:]:
+                return ''.join(code), rest, True
+            return ''.join(code), rest, False
+        else:
+            code.append(ch)
+        i += 1
+    return ''.join(code), '', False
+
+
+def strip_strings(code):
+    """Code with the content of string literals blanked (so patterns do not match inside strings)."""
+    return re.sub(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', '""', code)
+
+
+def lint_text(text, gate=False):
+    """Returns a list of (level, line_number, message) for one script source."""
+    out = []
+    raw = text.encode('utf-8')
+    if re.search(rb'[^\x00-\x7F]', raw):
+        out.append(('ERROR', 0, 'non-ASCII characters (OM sources are ASCII; write Polish without diacritics)'))
+    if '\r' in text:
+        out.append(('WARN', 0, 'CRLF line endings'))
+    if text and not text.endswith('\n'):
+        out.append(('WARN', 0, 'no final newline'))
+    in_long = False
+    for n, line in enumerate(text.replace('\r', '').split('\n'), 1):
+        code, comment, in_long = split_code_comment(line, in_long)
+        out.extend(_lint_line(n, code, comment, gate))
+    return out
+
+
+def _lint_line(n, code, comment, gate):
+    """Checks of one line: OML layout, forbidden constructs, warnings and Gate library use."""
+    out = []
+    if '->' in comment and not _is_commented_oml(comment):
+        out.append(('ERROR', n, '"->" in a comment: the generator may treat it as OML'))
+    elif '->' in comment:
+        out.append(('WARN', n, 'commented-out OML statement: the generator still translates it; delete the line'))
+    bare = strip_strings(code)
+    if bare.rstrip().endswith('->') or bare.lstrip().startswith('->'):
+        out.append(('ERROR', n, 'OML path split across lines: keep every OML command on one line'))
+    for rx, msg in FORBIDDEN:
+        if rx.search(bare):
+            out.append(('ERROR', n, msg))
+    out.extend(_lint_names(n, bare))
+    out.extend(_lint_oml_assignment(n, bare))
+    for rx, msg in WARNINGS:
+        if rx.search(bare):
+            out.append(('WARN', n, msg))
+    if gate:
+        for fn in re.findall(r'\b(?:string|table|math|coroutine|utf8)\.\w+', bare):
+            if fn not in GATE_CONFIRMED:
+                out.append(('WARN', n, f'{fn} is not confirmed on Gate controllers; test before use'))
+        if 'json.decode' in bare and 'pcall' not in bare:
+            out.append(('WARN', n, 'json.decode outside a pcall line: make sure the caller runs it under pcall'))
+    return out
+
+
+def _lint_names(n, bare):
+    """ERROR for a function or global assignment that uses a reserved name (case-insensitive). A local variable may
+    shadow a generated-code global inside its own scope (production scripts do, generator output checked); it may
+    not use an OM reserved word."""
+    loc = re.match(r'\s*local\s+([A-Za-z_]\w*)\s*=', bare)
+    if loc:
+        name = loc.group(1).lower()
+        if name in OM_RESERVED and name not in LUA_KEYWORDS:
+            return [('ERROR', n, f'{loc.group(1)} is reserved by Object Manager')]
+        return []
+    m = re.match(r'\s*(?:local\s+function|function)\s+([A-Za-z_]\w*)', bare)
+    if m and m.group(1).lower() in RESERVED and m.group(1).lower() not in LUA_KEYWORDS:
+        return [('ERROR', n, f'{m.group(1)} is reserved by Object Manager or the generated code')]
+    m = re.match(r'\s*([A-Za-z_]\w*)\s*=(?!=)', bare)
+    if m is None or m.group(1).lower() not in RESERVED or m.group(1).lower() in LUA_KEYWORDS:
+        return []
+    if m.group(1).lower() in OM_RESERVED:
+        return [('ERROR', n, f'{m.group(1)} is reserved by Object Manager')]
+    # the line alone cannot tell a global from an earlier local of the same name
+    return [('WARN', n, f'assignment to {m.group(1)}: fine for a local, breaks the generated code as a global')]
+
+
+def _lint_oml_assignment(n, bare):
+    """Assignment to an OML path: it takes the rest of the line (ERROR when more code follows); compound operators
+    are copied without parentheses (WARN)."""
+    m = OML_ASSIGN_RE.search(bare)
+    if m is None:
+        return []
+    out = []
+    before, after = bare[:m.start()], bare[m.end():]
+    if re.search(r'\b(if|then|do|else)\b', before) or re.search(r';|\bend\b|\belse\b', after):
+        out.append(('ERROR', n, 'assignment to an OML path takes the rest of the line: put it alone on its line'))
+    if m.group(1):
+        out.append(('WARN', n, f'"{m.group(1)}=" on an OML path is copied without parentheses; write a plain '
+                               'assignment'))
+    return out
+
+
+def _is_commented_oml(comment):
+    """True for a comment that is exactly a commented-out OML statement (allowed by OM), e.g. '-- A->b->C()'."""
+    body = comment[2:].strip()
+    return re.fullmatch(r'[\w.]+->[\w]+(->[\w%]+)?(\s*\(.*\)|\s*=\s*.+)?', body) is not None
+
+
+def main(argv):
+    """CLI: lints every file, prints findings, returns 1 when an ERROR was found."""
+    gate = '--gate' in argv
+    files = [a for a in argv[1:] if a != '--gate']
+    errors = 0
+    for path in files:
+        for level, line, msg in lint_text(Path(path).read_text(encoding='utf-8', errors='replace'), gate):
+            print(f'{level} {path}:{line}: {msg}')
+            errors += level == 'ERROR'
+    print(f'oml_lint: files={len(files)} errors={errors}')
+    return 1 if errors else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

@@ -1,0 +1,224 @@
+<object-stream>
+  <TreeObject id="1">
+    <name>System</name>
+    <children id="2">
+      <TreeObject id="3">
+        <name>Object Manager</name>
+        <parent reference="1"/>
+        <children id="4">
+          <TreeObject id="5">
+            <name>CLU221000001</name>
+            <parent reference="3"/>
+            <children id="6">
+              <TreeObject id="7">
+                <name>Scripts</name>
+                <parent reference="5"/>
+                <children id="8">
+                  <TreeObject id="9">
+                    <name>onInit</name>
+                    <parent reference="7"/>
+                    <children id="10"/>
+                    <type>SCRIPT</type>
+                    <id>100</id>
+                    <specificObject class="Script" id="11">
+                      <name>onInit</name>
+                      <parameters id="12"/>
+                      <isManualEdit>true</isManualEdit>
+                      <isRemoved>false</isRemoved>
+                      <visible>false</visible>
+                    </specificObject>
+                    <selected>false</selected>
+                    <link>false</link>
+                    <removedLink>false</removedLink>
+                    <isDirty>false</isDirty>
+                  </TreeObject>
+                </children>
+                <type>SCRIPT_CONTAINER</type>
+                <id>101</id>
+                <selected>false</selected>
+                <link>false</link>
+                <removedLink>false</removedLink>
+                <isDirty>false</isDirty>
+              </TreeObject>
+              <TreeObject id="13">
+                <name>lamp_kitchen</name>
+                <parent reference="5"/>
+                <children id="14"/>
+                <type>OUTPUT</type>
+                <id>102</id>
+                <specificObject class="Output" id="15">
+                  <name>lamp_kitchen</name>
+                  <nameOnCLU>DOU1234</nameOnCLU>
+                  <events id="16">
+                    <Event id="17">
+                      <name>OnSwitchOn</name>
+                      <argList class="linked-list" id="18"/>
+                      <commands class="linked-list" id="19">
+                        <string>CLU221000001-&gt;onInit()</string>
+                      </commands>
+                      <customSchemeCommands class="linked-list" id="20"/>
+                      <index>1</index>
+                      <visible>true</visible>
+                    </Event>
+                  </events>
+                  <clu id="21">
+                    <name>CLU221000001</name>
+                    <ipAddress>192.0.2.10</ipAddress>
+                    <nameOnCLU>CLU221000001</nameOnCLU>
+                    <definedFeaturesList id="22">
+                      <DefinedFeature id="23">
+                        <name>tempLiving</name>
+                        <hint></hint>
+                        <visible>true</visible>
+                        <type id="24">
+                          <paramType>NUMBER</paramType>
+                        </type>
+                        <defaultValue>0</defaultValue>
+                        <currentValue>21.5</currentValue>
+                        <persist>false</persist>
+                      </DefinedFeature>
+                    </definedFeaturesList>
+                    <firmwareType>00000003</firmwareType>
+                    <hardwareType>00000013</hardwareType>
+                    <scripts id="25">
+                      <Script reference="11"/>
+                    </scripts>
+                    <peripheryList id="46">
+                      <HardwarePeripheryCLU id="47">
+                        <clu reference="21"/>
+                        <name>win_hall</name>
+                        <nameOnCLU>PRE1000</nameOnCLU>
+                        <features class="linked-list" id="48">
+                          <EmbeddedFeature id="49">
+                            <name>Timeout</name>
+                            <hint>presence_timeout</hint>
+                            <visible>true</visible>
+                            <initValue>900</initValue>
+                          </EmbeddedFeature>
+                        </features>
+                      </HardwarePeripheryCLU>
+                    </peripheryList>
+                  </clu>
+                </specificObject>
+                <selected>false</selected>
+                <link>false</link>
+                <removedLink>false</removedLink>
+                <isDirty>false</isDirty>
+              </TreeObject>
+              <TreeObject id="26">
+                <name>thermo_living</name>
+                <parent reference="5"/>
+                <children id="27"/>
+                <type>HARDWARE_PERIPHERY</type>
+                <id>103</id>
+                <specificObject class="HardwarePeripheryCLU" id="28">
+                  <clu reference="21"/>
+                  <name>thermo_living</name>
+                  <nameOnCLU>THE1000</nameOnCLU>
+                  <features class="linked-list" id="29">
+                    <EmbeddedFeature id="30">
+                      <name>Source</name>
+                      <hint>thermostat_source</hint>
+                      <visible>true</visible>
+                      <initValue>CLU221000001-&gt;tempLiving-&gt;Value</initValue>
+                    </EmbeddedFeature>
+                    <EmbeddedFeature id="31">
+                      <name>PointValue</name>
+                      <hint>thermostat_pointvalue</hint>
+                      <visible>true</visible>
+                      <initValue>20.0</initValue>
+                    </EmbeddedFeature>
+                  </features>
+                </specificObject>
+                <selected>false</selected>
+                <link>false</link>
+                <removedLink>false</removedLink>
+                <isDirty>false</isDirty>
+              </TreeObject>
+            </children>
+            <type>CLU</type>
+            <id>104</id>
+            <specificObject class="CLU" reference="21"/>
+            <selected>false</selected>
+            <link>false</link>
+            <removedLink>false</removedLink>
+            <isDirty>true</isDirty>
+          </TreeObject>
+          <TreeObject id="32">
+            <name>Gate1</name>
+            <parent reference="3"/>
+            <children id="33">
+              <TreeObject id="34">
+                <name>Scripts</name>
+                <parent reference="32"/>
+                <children id="35">
+                  <TreeObject id="36">
+                    <name>restIn</name>
+                    <parent reference="34"/>
+                    <children id="37"/>
+                    <type>SCRIPT</type>
+                    <id>105</id>
+                    <specificObject class="Script" id="38">
+                      <name>restIn</name>
+                      <parameters id="39"/>
+                      <isManualEdit>true</isManualEdit>
+                      <isRemoved>false</isRemoved>
+                      <visible>false</visible>
+                    </specificObject>
+                    <selected>false</selected>
+                    <link>false</link>
+                    <removedLink>false</removedLink>
+                    <isDirty>false</isDirty>
+                  </TreeObject>
+                </children>
+                <type>SCRIPT_CONTAINER</type>
+                <id>106</id>
+                <selected>false</selected>
+                <link>false</link>
+                <removedLink>false</removedLink>
+                <isDirty>false</isDirty>
+              </TreeObject>
+              <TreeObject id="40">
+                <name>listener_in</name>
+                <parent reference="32"/>
+                <children id="41"/>
+                <type>PROGRAMMABLE_PERIPHERY</type>
+                <id>107</id>
+                <specificObject class="ProgrammablePeripheryCLU" id="42">
+                  <clu id="43">
+                    <name>Gate1</name>
+                    <ipAddress>192.0.2.11</ipAddress>
+                    <nameOnCLU>CLU521000001</nameOnCLU>
+                    <definedFeaturesList id="44"/>
+                    <firmwareType>00000003</firmwareType>
+                    <hardwareType>00000012</hardwareType>
+                    <scripts id="45">
+                      <Script reference="38"/>
+                    </scripts>
+                  </clu>
+                  <name>listener_in</name>
+                  <nameOnCLU>HTT1000</nameOnCLU>
+                </specificObject>
+                <selected>false</selected>
+                <link>false</link>
+                <removedLink>false</removedLink>
+                <isDirty>false</isDirty>
+              </TreeObject>
+            </children>
+            <type>CLU</type>
+            <id>108</id>
+            <specificObject class="CLU" reference="43"/>
+            <selected>false</selected>
+            <link>false</link>
+            <removedLink>false</removedLink>
+            <isDirty>true</isDirty>
+          </TreeObject>
+        </children>
+        <type>OBJECT_MANAGER</type>
+        <id>109</id>
+      </TreeObject>
+    </children>
+    <type>CONTAINER</type>
+    <id>110</id>
+  </TreeObject>
+</object-stream>

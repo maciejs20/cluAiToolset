@@ -1,0 +1,336 @@
+"""omp: command line for Object Manager project packages (.omp). Uses omplib.
+
+Commands (paths are files or directories; a directory is an unpacked project):
+  unpack <file.omp> <dir>                 extract a package into an empty directory
+  check <dir>                             static checks; exit 1 on errors
+  summary <dir|file.omp>                  JSON model summary (controllers, scripts, features, objects, properties)
+  diff <old dir|omp> <new dir|omp>        what was removed, added, changed; exit 1 when anything was removed
+  build <manifest.json> (--om-home DIR | --no-transpile) [--keep-work DIR]
+                                          build a new package from a manifest (docs/02-project-package.md); without
+                                          --om-home the generator check is skipped and the package is a draft
+Usage: python3 -I omp.py <command> ...
+"""
+import json
+import os
+import re
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import zipfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import omplib  # noqa: E402
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+VERSION_RE = re.compile(r'^\d+\.\d+\.\d+$')
+
+
+def load_project(path):
+    """Unpacked project dir for path; an .omp file is unpacked into a temporary directory (caller cleans up)."""
+    if os.path.isdir(path):
+        return path, None
+    tmp = tempfile.mkdtemp(prefix='omp_')
+    d = os.path.join(tmp, 'p')
+    omplib.unpack(path, d)
+    return d, tmp
+
+
+def cmd_check(args):
+    """Prints errors and warnings; returns 1 when there are errors."""
+    errors, warns = omplib.check_project(args[0])
+    for e in errors:
+        print('ERROR', e)
+    for w in warns:
+        print('WARN ', w)
+    print(f'check: errors={len(errors)} warnings={len(warns)}')
+    return 1 if errors else 0
+
+
+def cmd_summary(args):
+    """Prints the JSON summary of a project or package."""
+    d, tmp = load_project(args[0])
+    try:
+        s = omplib.summarize(d)
+        s.pop('event_commands')
+        s.pop('hashes')
+        print(json.dumps(s, indent=1, ensure_ascii=False))
+    finally:
+        if tmp:
+            shutil.rmtree(tmp)
+    return 0
+
+
+def cmd_diff(args):
+    """Prints the model difference; returns 1 when something was removed."""
+    old, t1 = load_project(args[0])
+    new, t2 = load_project(args[1])
+    try:
+        d = omplib.diff_summaries(omplib.summarize(old), omplib.summarize(new))
+    finally:
+        for t in (t1, t2):
+            if t:
+                shutil.rmtree(t)
+    for kind in ('removed', 'added', 'changed'):
+        for line in d[kind]:
+            print(f'{kind.upper():8} {line}')
+    print(f'diff: removed={len(d["removed"])} added={len(d["added"])} changed={len(d["changed"])}')
+    return 1 if d['removed'] else 0
+
+
+# ---------------------------------------------------------------- build
+
+def read_manifest(path):
+    """Loads and validates a build manifest; relative paths are resolved against the manifest directory."""
+    m = json.loads(Path(path).read_text(encoding='utf-8'))
+    base_dir = os.path.dirname(os.path.abspath(path))
+    for key in ('base', 'output', 'version'):
+        if key not in m:
+            raise omplib.OmpError(f'manifest: missing "{key}"')
+    if not VERSION_RE.match(m['version']):
+        raise omplib.OmpError('manifest: version must be MAJOR.MINOR.PATCH')
+    m['base'] = os.path.join(base_dir, m['base'])
+    m['output'] = os.path.join(base_dir, m['output'])
+    if not m.get('scripts') and not m.get('features') and not m.get('properties') and not m.get('events'):
+        raise omplib.OmpError('manifest: nothing to change')
+    if not os.path.basename(m['output']).endswith('-' + m['version'] + '.omp'):
+        raise omplib.OmpError('manifest: output file name must end with -<version>.omp')
+    if os.path.exists(m['output']):
+        raise omplib.OmpError(f'output exists, refusing to overwrite: {m["output"]}')
+    _check_version_order(m)
+    for s in m.get('scripts', []):
+        s['source'] = os.path.join(base_dir, s['source'])
+        if not os.path.isfile(s['source']):
+            raise omplib.OmpError(f'manifest: missing source {s["source"]}')
+    return m
+
+
+def _version_of(path):
+    """(major, minor, patch) from a file name ending in -x.y.z.omp, or None."""
+    mm = re.search(r'-(\d+)\.(\d+)\.(\d+)\.omp$', os.path.basename(path))
+    return tuple(int(x) for x in mm.groups()) if mm else None
+
+
+def _check_version_order(m):
+    """The new version must be higher than the base package and every versioned package next to the output."""
+    new = tuple(int(x) for x in m['version'].split('.'))
+    others = [m['base']] + [os.path.join(os.path.dirname(m['output']), f)
+                            for f in os.listdir(os.path.dirname(m['output']) or '.') if f.endswith('.omp')]
+    for path in others:
+        v = _version_of(path)
+        if v is not None and v >= new:
+            raise omplib.OmpError(f'version {m["version"]} is not higher than {os.path.basename(path)}')
+
+
+def apply_manifest(m, work):
+    """Applies features, scripts and properties of manifest m to the unpacked project work."""
+    for f in m.get('features', []):
+        omplib.add_feature(work, f['controller'], f['name'], f.get('type', 'NUMBER'), f.get('default', '0'),
+                           f.get('persist', False))
+    for s in m.get('scripts', []):
+        target = os.path.join(work, 'scripts', s['controller'], s['name'] + '.lua')
+        if s.get('new'):
+            omplib.add_script(work, s['controller'], s['name'], s['source'], s.get('params'))
+        elif not os.path.exists(target):
+            raise omplib.OmpError(f'script {s["controller"]}/{s["name"]} does not exist; set "new": true')
+        else:
+            shutil.copyfile(s['source'], target)
+    for p in m.get('properties', []):
+        omplib.set_property(work, p['object'], p['property'], p['old'], p['new'])
+    for e in m.get('events', []):
+        omplib.set_event_commands(work, e['object'], e['event'], e['commands'])
+    for name in touched_controllers(m, work):
+        omplib.mark_dirty(work, name)
+    for v in m.get('version_check', []):
+        path = os.path.join(work, 'scripts', v['controller'], v['script'] + '.lua')
+        text = Path(path).read_text(encoding='utf-8')
+        if f'local PROJECT_VERSION = "{m["version"]}"' not in text:
+            raise omplib.OmpError(f'{v["controller"]}/{v["script"]}: PROJECT_VERSION is not "{m["version"]}"')
+
+
+def touched_controllers(m, work):
+    """Sorted names of the controllers whose configuration the manifest changes (they must be sent again)."""
+    names = {f['controller'] for f in m.get('features', [])} | {s['controller'] for s in m.get('scripts', [])}
+    for p in m.get('properties', []) + m.get('events', []):
+        names.add(omplib.object_controller(work, p['object']))
+    return sorted(names)
+
+
+def _event_change(e, base_events):
+    """The diff line expected for one manifest event entry, given the base model's event commands."""
+    key = e['object'] + '.' + e['event']
+    return f"event {key}: {base_events.get(key, [])} -> {e['commands']}"
+
+
+def expected_changes(m):
+    """Lines that diff_summaries must report as 'added' and 'changed' for manifest m, nothing else."""
+    added, changed = set(), set()
+    for f in m.get('features', []):
+        added.add(f'{f["controller"]} feature {f["name"]}')
+    model_edit = bool(m.get('features') or m.get('properties') or m.get('events'))
+    optional = {'content system.xml'}
+    for s in m.get('scripts', []):
+        if s.get('new'):
+            model_edit = True
+            added.update({f'{s["controller"]} script {s["name"]}', f'object {s["name"]}',
+                          f'file scripts/{s["controller"]}/{s["name"]}.lua',
+                          f'file scripts/{s["controller"]}/{s["name"]}.lua.vd'})
+        else:
+            changed.add(f'content scripts/{s["controller"]}/{s["name"]}.lua')
+    for p in m.get('properties', []):
+        changed.add(f'property {p["object"]}.{p["property"]}: {p["old"]} -> {p["new"]}')
+    if model_edit:
+        changed.add('content system.xml')
+    return added, changed, optional
+
+
+def verify_diff(before, after, m):
+    """Fails unless the model difference is exactly what the manifest asked for (nothing lost, nothing extra)."""
+    d = omplib.diff_summaries(before, after)
+    added, changed, optional = expected_changes(m)
+    changed = changed | {_event_change(e, before.get('events', {})) for e in m.get('events', [])
+                         if before.get('events', {}).get(e['object'] + '.' + e['event'], []) != e['commands']}
+    # the send flag of a touched controller may change from false to true, nothing else
+    flags = {x for x in d['changed'] if x.startswith('controller ') and x.endswith('send flag: false -> true')}
+    if flags:
+        flags = flags | {'content system.xml'}
+    changed = changed | flags
+    optional = optional | flags
+    problems = [f'removed: {x}' for x in d['removed']]
+    problems += [f'unexpected added: {x}' for x in sorted(set(d['added']) - added)]
+    problems += [f'missing added: {x}' for x in sorted(added - set(d['added']))]
+    problems += [f'unexpected change: {x}' for x in sorted(set(d['changed']) - changed)]
+    # a script copied with identical content is not an error, but every other expected change must be there
+    missing = {x for x in changed - set(d['changed']) - optional if not x.startswith('content scripts/')}
+    problems += [f'missing change: {x}' for x in sorted(missing)]
+    if problems:
+        raise omplib.OmpError('model difference does not match the manifest:\n  ' + '\n  '.join(problems))
+    return d
+
+
+def transpile_check(work, om_home):
+    """Runs the OM generator and check_generated with luac; raises on generator failures, commented OML lines or
+    syntax errors. Works on Linux, macOS and Windows (om_generate.py, luatools.py)."""
+    import check_generated
+    import luatools
+    import om_generate
+    luac = luatools.find('luac')
+    if luac is None:
+        raise omplib.OmpError('luac 5.3 not found (python3 -I tools/luatools.py shows how to install it)')
+    out = tempfile.mkdtemp(prefix='omp_gen_')
+    try:
+        try:
+            code, summary, problems = om_generate.generate(om_home, work, out)
+        except RuntimeError as e:
+            raise omplib.OmpError(f'generator: {e}')
+        for p in problems:
+            print(p)
+        print('generator:', summary)
+        if code or problems:
+            raise omplib.OmpError('generator failed or skipped scripts')
+        os.environ.update(luatools.run_env())
+        rc = check_generated.main(['check_generated', out, os.path.join(work, 'scripts'), luac])
+        if rc:
+            raise omplib.OmpError('generated code check failed (commented OML lines or syntax errors)')
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+
+
+def cmd_build(args):
+    """Builds the package of a manifest; prints each stage result; returns 0 only when every stage passed."""
+    om_home = _opt(args, '--om-home')
+    keep = _opt(args, '--keep-work')
+    no_transpile = '--no-transpile' in args
+    if no_transpile:
+        args.remove('--no-transpile')
+    if not om_home and not no_transpile:
+        raise omplib.OmpError('pass --om-home <Object Manager dir> (or --no-transpile for a draft package)')
+    m = read_manifest(args[0])
+    tmp = tempfile.mkdtemp(prefix='omp_build_')
+    work = keep or os.path.join(tmp, 'work')
+    try:
+        omplib.unpack(m['base'], work)
+        before = omplib.summarize(work)
+        apply_manifest(m, work)
+        strict = {(s['controller'], s['name']) for s in m.get('scripts', [])}
+        errors, warns = omplib.check_project(work, strict=strict)
+        for e in errors:
+            print('ERROR', e)
+        print(f'check: errors={len(errors)} warnings={len(warns)}')
+        if errors:
+            return 1
+        if not m.get('version_check'):
+            print('WARN no version_check: the controllers will not log the package version')
+        d = verify_diff(before, omplib.summarize(work), m)
+        for name in touched_controllers(m, work):
+            if not omplib.is_dirty(work, name):
+                raise omplib.OmpError(f'{name}: send flag not set')
+        print(f'send flag: set on {", ".join(touched_controllers(m, work))} (Object Manager offers them for sending)')
+        print(f'diff: removed=0 added={len(d["added"])} changed={len(d["changed"])} (matches manifest)')
+        if om_home:
+            transpile_check(work, om_home)
+        else:
+            print('transpile: SKIPPED (--no-transpile); DRAFT package, not for delivery')
+        res = omplib.pack(m['base'], work, m['output'])
+        print(f'pack: changed={len(res["changed"])} added={len(res["added"])} removed={len(res["removed"])}')
+        try:
+            _verify_package(m['output'], work)
+        except omplib.OmpError:
+            os.remove(m['output'])
+            raise
+        print(f'build: OK {m["output"]}')
+        return 0
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _verify_package(out_omp, work):
+    """Re-reads the written package and compares its model with the work directory."""
+    with zipfile.ZipFile(out_omp) as z:
+        if z.testzip() is not None:
+            raise omplib.OmpError('written package is corrupt')
+    d, tmp = load_project(out_omp)
+    try:
+        diff = omplib.diff_summaries(omplib.summarize(work), omplib.summarize(d))
+        if any(diff.values()):
+            raise omplib.OmpError(f'package differs from the work directory: {diff}')
+    finally:
+        shutil.rmtree(tmp)
+    print('package: re-read OK, model identical to the work directory')
+
+
+def _opt(args, name):
+    """Value of option name in args (removed from args), or None."""
+    if name in args:
+        i = args.index(name)
+        if i + 1 >= len(args):
+            raise omplib.OmpError(f'option {name} needs a value')
+        val = args[i + 1]
+        del args[i:i + 2]
+        return val
+    return None
+
+
+COMMANDS = {
+    'unpack': lambda a: omplib.unpack(a[0], a[1]) or 0,
+    'check': cmd_check,
+    'summary': cmd_summary,
+    'diff': cmd_diff,
+    'build': cmd_build,
+}
+
+
+def main(argv):
+    """Dispatches the command; OmpError is printed as 'ERROR <message>' with exit code 2."""
+    if len(argv) < 2 or argv[1] not in COMMANDS:
+        print(__doc__)
+        return 2
+    try:
+        return COMMANDS[argv[1]](argv[2:])
+    except (omplib.OmpError, RuntimeError, OSError, ValueError, IndexError) as e:
+        print('ERROR', e)
+        return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

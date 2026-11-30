@@ -1,0 +1,58 @@
+# cluAiToolset
+
+Zmieniaj działanie swojego domu Grenton, rozmawiając z Claude. Mówisz zwykłymi słowami, co ma działać inaczej,
+a Claude przygotowuje nowy plik projektu dla Object Managera. Ty go tylko otwierasz i wysyłasz do sterowników.
+
+Nie musisz programować ani wpisywać żadnych poleceń.
+
+## Na start
+
+1. Zainstaluj Claude Code: rozszerzenie do Visual Studio Code albo aplikację Claude na komputer.
+2. Załóż na komputerze folder dla swojego domu, np. `Dom Grenton`.
+3. W Object Managerze zapisz swój projekt (Plik → Zapisz jako) i włóż plik `.omp` do tego folderu.
+4. Otwórz ten folder w Claude Code i napisz:
+
+   > Przygotuj ten folder do pracy z moim domem Grenton. Narzędzia są tu: https://github.com/maciejs20/cluAiToolset
+
+Claude sam pobierze narzędzia i sprawdzi, czego brakuje na komputerze. Jeśli trzeba coś doinstalować, zapyta
+o zgodę i zrobi to za Ciebie. Działa na Windows, macOS i Linuksie.
+
+## Jak to wygląda na co dzień
+
+Piszesz do Claude, na przykład:
+
+- „Termostat w salonie ma brać średnią z dwóch czujników temperatury.”
+- „Wczoraj około 21:30 światło przed domem się nie zapaliło, sprawdź dlaczego.”
+- „Gdy otwieram bramę garażową, światło w garażu ma mignąć.”
+
+Claude:
+
+- zadaje pytania, gdy czegoś nie wie – zawsze jedno naraz, z gotowymi odpowiedziami do kliknięcia;
+- sprawdza swoją pracę na komputerze, zanim cokolwiek Ci odda;
+- zapisuje w folderze nowy plik projektu z kolejnym numerem wersji, np. `projekt-2.3.0.omp`, i krótką instrukcję.
+
+Ty:
+
+1. otwierasz nowy plik w Object Managerze,
+2. robisz to, o co prosi instrukcja (czasem dodanie obiektu w Object Managerze – Claude opisze, gdzie kliknąć),
+3. wysyłasz konfigurację do sterowników,
+4. mówisz Claude, czy działa.
+
+Claude nigdy nie zmienia Twojego pliku projektu: każda zmiana to nowy plik, a poprzednie zostają, więc zawsze możesz
+wrócić do starszej wersji. Po wysłaniu sterownik zapisuje w swoim logu numer wersji, więc wiadomo, co na nim działa.
+
+## Dobrze wiedzieć
+
+- **Zmiany w Object Managerze.** Jeśli coś zmieniłeś w Object Managerze od ostatniego pliku od Claude, zapisz projekt
+  i powiedz o tym Claude. Inaczej nowy plik nie miałby Twoich zmian.
+- **Log sterownika.** Gdy Claude musi zobaczyć, co robi sterownik, poprosi o zgodę na podłączenie się do jego logu
+  i powie, jak włączyć logowanie w Object Managerze. Niczego na sterowniku nie zmienia.
+- **Twoje dane.** Plik projektu zawiera klucz zabezpieczający Twoją instalację. Nie wysyłaj go obcym i nie wrzucaj
+  do internetu.
+- **Czego Claude nie zrobi sam.** Nowych modułów i obiektów (np. timer, termostat, czujnik obecności) oraz usuwania
+  czegokolwiek z projektu – to robisz w Object Managerze według instrukcji od Claude.
+
+## Dla zaawansowanych
+
+Dokumentacja techniczna dla Claude i dla osób rozwijających narzędzia jest w katalogu `docs/` (po angielsku),
+reguły pracy Claude w `skills/grenton-clu/SKILL.md`, lista zmian w `CHANGELOG.md`.
