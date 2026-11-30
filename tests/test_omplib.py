@@ -13,7 +13,7 @@ import omplib
 
 def _append(path, text):
     """Appends text to a file."""
-    with open(path, 'a') as f:
+    with open(path, 'a', encoding='utf-8') as f:
         f.write(text)
 
 
@@ -46,7 +46,7 @@ class AddScriptTest(unittest.TestCase):
         self.tmp = fixture.tempdir(self)
         self.p = fixture.project_copy(self.tmp)
         self.src = os.path.join(self.tmp, 'new.lua')
-        Path(self.src).write_text('-- newScript\nlocal FN = "newScript"\n')
+        Path(self.src).write_text('-- newScript\nlocal FN = "newScript"\n', encoding='utf-8')
 
     def test_adds_node_list_entry_and_files(self):
         oid = omplib.add_script(self.p, 'CLU221000001', 'newScript', self.src)
@@ -56,7 +56,8 @@ class AddScriptTest(unittest.TestCase):
         c = omplib.controller(text, 'CLU221000001')
         self.assertIn('<Script reference="52"/>', text[c['start']:c['end']])
         d = os.path.join(self.p, 'scripts', 'CLU221000001')
-        self.assertEqual(Path(os.path.join(d, 'newScript.lua')).read_text(), '-- newScript\nlocal FN = "newScript"\n')
+        self.assertEqual(Path(os.path.join(d, 'newScript.lua')).read_text(encoding='utf-8'),
+                         '-- newScript\nlocal FN = "newScript"\n')
         self.assertEqual(Path(os.path.join(d, 'newScript.lua.vd')).read_bytes(), b'VD-EMPTY-DIAGRAM')
         self.assertEqual(omplib.check_project(self.p), ([], []))
 
@@ -139,11 +140,53 @@ class SetPropertyTest(unittest.TestCase):
             omplib.set_property(self.p, 'lamp_kitchen', 'Source', 'CLU221000001->tempLiving->Value', 'Z')
 
 
+class EditSpanTest(unittest.TestCase):
+    OLD = 'a\nb\nc\nd\n'
+
+    def test_change_inside_edit_passes(self):
+        omplib.check_edit_spans(self.OLD, 'a\nB\nc\nd\n', [(2, 3, 2, 3)])
+
+    def test_change_outside_edit_fails_and_names_the_line(self):
+        with self.assertRaisesRegex(omplib.OmpError, r"outside the parts it reports \(2 changed lines\): \['d', 'D'\]"):
+            omplib.check_edit_spans(self.OLD, 'a\nB\nc\nD\n', [(2, 3, 2, 3)])
+
+    def test_insertion_must_be_covered_completely(self):
+        omplib.check_edit_spans(self.OLD, 'a\nb\nx\ny\nc\nd\n', [(4, 4, 4, 8)])
+        with self.assertRaises(omplib.OmpError):
+            omplib.check_edit_spans(self.OLD, 'a\nb\nx\ny\nc\nd\n', [(4, 4, 4, 6)])
+
+    def test_deletion_must_be_reported(self):
+        omplib.check_edit_spans(self.OLD, 'a\nc\nd\n', [(2, 4, 2, 2)])
+        with self.assertRaises(omplib.OmpError):
+            omplib.check_edit_spans(self.OLD, 'a\nc\nd\n', [(0, 1, 0, 1)])
+
+    def test_edits_in_two_places(self):
+        omplib.check_edit_spans(self.OLD, 'A\nb\nc\nD\n', [(0, 1, 0, 1), (6, 7, 6, 7)])
+
+    def test_write_model_refuses_unreported_change_and_keeps_file(self):
+        p = fixture.project_copy(fixture.tempdir(self))
+        text = omplib.read_model(p)
+        with self.assertRaisesRegex(omplib.OmpError, '192.0.2.77'):
+            omplib.write_model(p, text.replace('192.0.2.10', '192.0.2.77'), [(0, 1, 0, 1)])
+        self.assertEqual(omplib.read_model(p), text)
+
+    def test_every_edit_function_passes_its_own_check(self):
+        p = fixture.project_copy(fixture.tempdir(self))
+        src = os.path.join(p, 'new.lua')
+        Path(src).write_text('-- n\n', encoding='utf-8')
+        omplib.add_feature(p, 'Gate1', 'featX')
+        omplib.add_script(p, 'Gate1', 'scrX', src, [{'name': 'p1'}])
+        omplib.mark_dirty(p, 'Gate1')
+        omplib.set_event_commands(p, 'lamp_kitchen', 'OnSwitchOn', [])
+        self.assertEqual(omplib.check_project(p, lint=False)[0], [])
+
+
 class SendFlagTest(unittest.TestCase):
     def setUp(self):
         self.p = fixture.project_copy(fixture.tempdir(self))
         path = Path(self.p, 'system.xml')
-        path.write_text(path.read_text().replace('<isDirty>true</isDirty>', '<isDirty>false</isDirty>'))
+        text = fixture.read_exact(path).replace('<isDirty>true</isDirty>', '<isDirty>false</isDirty>')
+        fixture.write_exact(path, text)
 
     def test_mark_dirty_sets_only_the_controller_node(self):
         omplib.mark_dirty(self.p, 'Gate1')
@@ -167,7 +210,8 @@ class EventCommandsTest(unittest.TestCase):
         self.p = fixture.project_copy(fixture.tempdir(self))
 
     def test_replace_existing_commands(self):
-        omplib.set_event_commands(self.p, 'lamp_kitchen', 'OnSwitchOn', ['CLU221000001->onInit()', 'CLU221000001->onInit()'])
+        two = ['CLU221000001->onInit()', 'CLU221000001->onInit()']
+        omplib.set_event_commands(self.p, 'lamp_kitchen', 'OnSwitchOn', two)
         ev = omplib.summarize(self.p)['events']
         self.assertEqual(ev, {'lamp_kitchen.OnSwitchOn': ['CLU221000001->onInit()', 'CLU221000001->onInit()']})
         self.assertEqual(omplib.check_project(self.p), ([], []))
@@ -194,9 +238,9 @@ class CheckProjectTest(unittest.TestCase):
 
     def edit(self, old, new):
         path = os.path.join(self.p, 'system.xml')
-        text = Path(path).read_text()
+        text = fixture.read_exact(Path(path))
         self.assertIn(old, text)
-        Path(path).write_text(text.replace(old, new, 1))
+        fixture.write_exact(Path(path), text.replace(old, new, 1))
 
     def test_unknown_script_in_event(self):
         self.edit('CLU221000001-&gt;onInit()', 'CLU221000001-&gt;missingScript()')
@@ -231,7 +275,7 @@ class CheckProjectTest(unittest.TestCase):
                       'controller (not checked)', warns)
 
     def test_file_without_node_is_warning(self):
-        Path(os.path.join(self.p, 'scripts', 'Gate1', 'orphan.lua')).write_text('-- orphan\n')
+        Path(os.path.join(self.p, 'scripts', 'Gate1', 'orphan.lua')).write_text('-- orphan\n', encoding='utf-8')
         errors, warns = omplib.check_project(self.p)
         self.assertEqual(errors, [])
         self.assertIn('Gate1/orphan.lua: file without script node (OM ignores it)', warns)
@@ -259,7 +303,7 @@ class PackDiffTest(unittest.TestCase):
     def test_pack_reports_changed_added_removed(self):
         # removal is allowed only explicitly
         _append(os.path.join(self.work, 'scripts', 'Gate1', 'restIn.lua'), '-- x\n')
-        Path(os.path.join(self.work, 'scripts', 'Gate1', 'new.lua')).write_text('-- new\n')
+        Path(os.path.join(self.work, 'scripts', 'Gate1', 'new.lua')).write_text('-- new\n', encoding='utf-8')
         os.remove(os.path.join(self.work, 'system-gm.json'))
         res = omplib.pack(self.base, self.work, os.path.join(self.tmp, 'out.omp'), allow_remove=True)
         self.assertEqual(res, {'changed': ['scripts/Gate1/restIn.lua'], 'added': ['scripts/Gate1/new.lua'],
@@ -282,10 +326,10 @@ class PackDiffTest(unittest.TestCase):
         old = omplib.summarize(self.work)
         new_dir = fixture.project_copy(os.path.join(self.tmp, 'n'))
         path = os.path.join(new_dir, 'system.xml')
-        text = Path(path).read_text()
+        text = fixture.read_exact(Path(path))
         text = re.sub(r'<DefinedFeature id="23">.*?</DefinedFeature>\s*', '', text, flags=re.S)
         text = text.replace('<initValue>20.0</initValue>', '<initValue>21.0</initValue>')
-        Path(path).write_text(text)
+        fixture.write_exact(Path(path), text)
         d = omplib.diff_summaries(old, omplib.summarize(new_dir))
         self.assertEqual(d['removed'], ['CLU221000001 feature tempLiving'])
         self.assertEqual(d['changed'], ['content system.xml', 'property thermo_living.PointValue: 20.0 -> 21.0'])
@@ -302,7 +346,7 @@ class ReviewFixesTest(unittest.TestCase):
         self.tmp = fixture.tempdir(self)
         self.p = fixture.project_copy(self.tmp)
         self.src = os.path.join(self.tmp, 'x.lua')
-        Path(self.src).write_text('-- x\n')
+        Path(self.src).write_text('-- x\n', encoding='utf-8')
 
     def test_names_colliding_with_technical_names_or_globals_are_refused(self):
         for bad in ('DOU1234', 'dou1234', 'CLU521000001', 'THE1000', 't', 'assert', 'Print', 'LOAD', 'TEMPLIVING',
@@ -313,7 +357,7 @@ class ReviewFixesTest(unittest.TestCase):
     def test_script_differing_only_in_case_is_refused(self):
         with self.assertRaisesRegex(omplib.OmpError, 'already used'):
             omplib.add_script(self.p, 'Gate1', 'RESTIN', self.src)
-        self.assertEqual(Path(self.p, 'scripts', 'Gate1', 'restIn.lua').read_text()[:9], '-- restIn')
+        self.assertEqual(Path(self.p, 'scripts', 'Gate1', 'restIn.lua').read_text(encoding='utf-8')[:9], '-- restIn')
 
     def test_failed_pack_leaves_no_package(self):
         base = fixture.make_omp(fixture.FIXTURE, os.path.join(self.tmp, 'base.omp'))
@@ -339,9 +383,9 @@ class ReviewFixesTest(unittest.TestCase):
 
     def test_send_flag_of_controller_without_script_folder(self):
         path = os.path.join(self.p, 'system.xml')
-        text = Path(path).read_text()
+        text = fixture.read_exact(Path(path))
         start = text.index('              <TreeObject id="34">')
         end = text.index('              <TreeObject id="40">')
-        Path(path).write_text(text[:start] + text[end:])
+        fixture.write_exact(Path(path), text[:start] + text[end:])
         omplib.mark_dirty(self.p, 'Gate1')
         self.assertTrue(omplib.is_dirty(self.p, 'Gate1'))

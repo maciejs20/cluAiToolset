@@ -37,3 +37,15 @@ def tempdir(test):
     d = tempfile.mkdtemp(prefix='cluai_')
     test.addCleanup(shutil.rmtree, d, True)
     return d
+
+
+def read_exact(path):
+    """UTF-8 text of path with line ends untouched (Path.read_text has no newline argument before Python 3.13)."""
+    with open(path, encoding='utf-8', newline='') as f:
+        return f.read()
+
+
+def write_exact(path, text):
+    """Writes text as UTF-8 with line ends untouched."""
+    with open(path, 'w', encoding='utf-8', newline='') as f:
+        f.write(text)

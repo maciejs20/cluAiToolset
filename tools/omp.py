@@ -322,6 +322,8 @@ COMMANDS = {
 
 def main(argv):
     """Dispatches the command; OmpError is printed as 'ERROR <message>' with exit code 2."""
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(encoding='utf-8', errors='replace')  # Windows code pages cannot print every character
     if len(argv) < 2 or argv[1] not in COMMANDS:
         print(__doc__)
         return 2
