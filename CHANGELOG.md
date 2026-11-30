@@ -20,6 +20,7 @@ with the real Object Manager 1.13.1 generator (`ok=58 fail=0`, `build: OK`). Not
   reports).
 - `compare_user_lua.py` compares the functions of a controller's `user.lua` with the generator output.
 - Every edit of `system.xml` reports the ranges it changes; a change of any other line stops the build.
+- Event commands can be set on controller events (for example `OnBusVoltageChange`), not only on objects.
 
 ### Changed
 

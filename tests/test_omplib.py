@@ -35,7 +35,7 @@ class ReadModelTest(unittest.TestCase):
 
     def test_next_ids_are_above_every_id(self):
         text = omplib.read_model(fixture.FIXTURE)
-        self.assertEqual(omplib.next_ids(text), (50, 111))
+        self.assertEqual(omplib.next_ids(text), (57, 111))
 
     def test_fixture_is_clean(self):
         self.assertEqual(omplib.check_project(fixture.FIXTURE), ([], []))
@@ -54,7 +54,7 @@ class AddScriptTest(unittest.TestCase):
         self.assertEqual(oid, 111)
         self.assertEqual(omplib.script_names(text, 'CLU221000001'), ['onInit', 'newScript'])
         c = omplib.controller(text, 'CLU221000001')
-        self.assertIn('<Script reference="52"/>', text[c['start']:c['end']])
+        self.assertIn('<Script reference="59"/>', text[c['start']:c['end']])
         d = os.path.join(self.p, 'scripts', 'CLU221000001')
         self.assertEqual(Path(os.path.join(d, 'newScript.lua')).read_text(encoding='utf-8'),
                          '-- newScript\nlocal FN = "newScript"\n')
@@ -219,6 +219,13 @@ class EventCommandsTest(unittest.TestCase):
     def test_remove_all_commands(self):
         omplib.set_event_commands(self.p, 'lamp_kitchen', 'OnSwitchOn', [])
         self.assertEqual(omplib.summarize(self.p)['events'], {})
+
+    def test_controller_event(self):
+        before = omplib.summarize(self.p)['events']
+        omplib.set_event_commands(self.p, 'CLU221000001', 'OnBusVoltageChange', ['CLU221000001->onInit()'])
+        self.assertEqual(omplib.summarize(self.p)['events'],
+                         {**before, 'CLU221000001.OnBusVoltageChange': ['CLU221000001->onInit()']})
+        self.assertEqual(omplib.object_controller(self.p, 'CLU221000001'), 'CLU221000001')
 
     def test_quotes_are_escaped(self):
         omplib.set_event_commands(self.p, 'lamp_kitchen', 'OnSwitchOn', ['CLU221000001->onInit("a")'])

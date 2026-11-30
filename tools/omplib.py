@@ -678,11 +678,10 @@ def _all_event_commands(text):
     """'object.Event' -> list of commands for every object event that has commands."""
     out = {}
     for m in _object_heads(text):
-        end = element_span(text, m.start(), m.group(1))
-        ev = _own_child_span(text, m.start(), end, 'events')
-        if ev is None or ev[2] is None:
+        tag, ev = _events_list_span(text, m)
+        if ev is None:
             continue
-        events = text[ev[1]:element_span(text, ev[0], 'events')]
+        events = text[ev[1]:element_span(text, ev[0], tag)]
         for name in re.findall(r'<Event id="\d+">\s*<name>(\w+)</name>', events):
             cmds = event_commands(text, m, name)
             if cmds:
@@ -798,9 +797,7 @@ def mark_dirty(project_dir, clu_name):
 def object_controller(project_dir, obj):
     """Name of the controller that owns object obj (from the first clu id/reference in its definition)."""
     text = read_model(project_dir)
-    head = r'<(\w+)(?: class="[^"]*")? id="\d+">(?:\s*<clu reference="\d+"/>)?\s*<name>' + re.escape(obj) + \
-        r'</name>\s*<nameOnCLU>'
-    m = re.search(head, text)
+    m = re.search(_object_head_re(re.escape(obj)), text)
     if m is None:
         raise OmpError(f'object {obj} not found')
     body = text[m.start():element_span(text, m.start(), m.group(1))]
@@ -818,22 +815,36 @@ def object_controller(project_dir, obj):
 MAX_EVENT_COMMANDS = 4   # the OM event editor allows 4 commands per event (generator behaviour, OM 1.13.1)
 
 
+def _object_head_re(name):
+    """Regex of an object definition head: element holding <name> and <nameOnCLU>; a controller definition (<clu>)
+    has <ipAddress> between them. Group 1 is the element tag, group 2 the name."""
+    return (r'<(\w+)(?: class="[^"]*")? id="\d+">(?:\s*<clu reference="\d+"/>)?\s*<name>(' + name +
+            r')</name>(?:\s*<ipAddress>[^<]*</ipAddress>)?\s*<nameOnCLU>')
+
+
 def _object_heads(text, obj=None):
-    """Matches of object definitions (element holding <name> and <nameOnCLU>), all or only for obj."""
-    name = re.escape(obj) if obj else r'\w+'
-    head = r'<(\w+)(?: class="[^"]*")? id="\d+">(?:\s*<clu reference="\d+"/>)?\s*<name>(' + name + \
-        r')</name>\s*<nameOnCLU>'
-    return list(re.finditer(head, text))
+    """Matches of object definitions (objects and controllers), all or only for obj."""
+    return list(re.finditer(_object_head_re(re.escape(obj) if obj else r'\w+'), text))
+
+
+def _events_list_span(text, head_match):
+    """_own_child_span of the object's events list: <events> for objects, <eventsList> for controllers."""
+    end = element_span(text, head_match.start(), head_match.group(1))
+    # a controller definition holds its object definitions too; their <events> are not the controller's own
+    tag = 'eventsList' if head_match.group(1) == 'clu' else 'events'
+    ev = _own_child_span(text, head_match.start(), end, tag)
+    if ev is not None and ev[2] is not None:
+        return tag, ev
+    return None, None
 
 
 def _event_commands_span(text, head_match, event):
     """(open_end, close_start, self_closing_start, self_closing_end) of the commands list of event in the object's own
     events list; None when the object or event has none."""
-    end = element_span(text, head_match.start(), head_match.group(1))
-    ev = _own_child_span(text, head_match.start(), end, 'events')
-    if ev is None or ev[2] is None:
+    tag, ev = _events_list_span(text, head_match)
+    if ev is None:
         return None
-    ev_end = element_span(text, ev[0], 'events')
+    ev_end = element_span(text, ev[0], tag)
     m = re.compile(r'<Event id="\d+">\s*<name>' + re.escape(event) + r'</name>').search(text, ev[1], ev_end)
     if m is None:
         return None

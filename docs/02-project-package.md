@@ -59,7 +59,7 @@ the real OM generator on a production project):
 | Change a property | `set_property(project, object, property, old, new)` | The `initValue` of one `EmbeddedFeature` of one object; the old value must match exactly once. Example: a thermostat `Source` from `CLU221000001->panelTemp->Value` to `CLU221000001->tempLiving->Value`. |
 | Change a script | copy the new source over `scripts/<controller>/<name>.lua` | Nothing in `system.xml`. |
 | Send flag | `mark_dirty(project, controller)` | `isDirty` of the controller's tree node set to `true`. |
-| Event commands | `set_event_commands(project, object, event, commands)` | The `<string>` commands of one event of one object (at most 4, the OM editor limit); an empty list removes them. |
+| Event commands | `set_event_commands(project, object, event, commands)` | The `<string>` commands of one event of one object or controller (for example `OnBusVoltageChange` of the controller; at most 4, the OM editor limit); an empty list removes them. |
 
 Everything else is done by the operator in OM and you list it in the hand-over: new modules, IO objects, virtual
 objects (timers, thermostats, presence, HTTP objects), deleting anything, renaming, BOOLEAN features.

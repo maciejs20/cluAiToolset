@@ -98,6 +98,18 @@
                         </features>
                       </HardwarePeripheryCLU>
                     </peripheryList>
+                    <eventsList id="50">
+                      <Event id="51">
+                        <name>OnInit</name>
+                        <argList class="linked-list" id="52"/>
+                        <commands class="linked-list" id="53"/>
+                      </Event>
+                      <Event id="54">
+                        <name>OnBusVoltageChange</name>
+                        <argList class="linked-list" id="55"/>
+                        <commands class="linked-list" id="56"/>
+                      </Event>
+                    </eventsList>
                   </clu>
                 </specificObject>
                 <selected>false</selected>
