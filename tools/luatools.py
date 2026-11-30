@@ -1,9 +1,10 @@
 """luatools: finds Lua 5.3 binaries (lua, luac) on Linux, macOS and Windows.
 
 Search order for each tool: environment variable (CLUAI_LUAC / CLUAI_LUA, full path), then the names
-luac5.3 / luac53 / luac (lua5.3 / lua53 / lua) on PATH, accepted only when `-v` reports Lua 5.3. On Linux with
-apt-get, `fetch_debian()` can unpack the distribution packages into a cache directory without root.
-Install hints: macOS `brew install lua@5.3`; Windows LuaBinaries 5.3 (luac53.exe, lua53.exe) on PATH;
+luac5.3 / luac53 / luac (lua5.3 / lua53 / lua) on PATH and in the Homebrew keg-only directories of lua@5.3,
+accepted only when `-v` reports Lua 5.3. On Linux with apt-get, `fetch_debian()` can unpack the distribution
+packages into a cache directory without root.
+Install hints (see hint()): macOS `brew install lua@5.3`; Windows LuaBinaries 5.3 (luac53.exe, lua53.exe) on PATH;
 Linux `apt install lua5.3` or `python3 -I tools/luatools.py --fetch`.
 Usage: python3 -I luatools.py [--fetch]   prints LUAC=<path> and LUA=<path> or a hint.
 """
@@ -15,6 +16,8 @@ import sys
 
 NAMES = {'luac': ('luac5.3', 'luac53', 'luac'), 'lua': ('lua5.3', 'lua53', 'lua')}
 ENV = {'luac': 'CLUAI_LUAC', 'lua': 'CLUAI_LUA'}
+# Homebrew installs lua@5.3 keg-only: its binaries are not linked into the PATH (Apple silicon and Intel prefixes)
+KEG_DIRS = ('/opt/homebrew/opt/lua@5.3/bin', '/usr/local/opt/lua@5.3/bin')
 CACHE = os.path.join(os.path.expanduser('~'), '.cache', 'cluAiToolset', 'lua53')
 
 
@@ -32,7 +35,9 @@ def run_env():
     env = dict(os.environ)
     libs = glob.glob(os.path.join(CACHE, 'usr', 'lib', '*', 'liblua5.3.so*'))
     if libs:
-        env['LD_LIBRARY_PATH'] = os.path.dirname(libs[0]) + os.pathsep + env.get('LD_LIBRARY_PATH', '')
+        # an empty entry in LD_LIBRARY_PATH means the current directory, so join only non-empty parts
+        parts = [os.path.dirname(libs[0])] + [p for p in env.get('LD_LIBRARY_PATH', '').split(os.pathsep) if p]
+        env['LD_LIBRARY_PATH'] = os.pathsep.join(parts)
     return env
 
 
@@ -46,6 +51,11 @@ def find(tool):
         p = shutil.which(name)
         if p and _is_53(p, env):
             return p
+    for d in KEG_DIRS:
+        for name in NAMES[tool]:
+            p = shutil.which(name, path=d)
+            if p and _is_53(p, env):
+                return p
     cached = os.path.join(CACHE, 'usr', 'bin', NAMES[tool][0])
     if os.path.exists(cached) and _is_53(cached, env):
         return cached
@@ -64,16 +74,27 @@ def fetch_debian():
     shutil.rmtree(deb)
 
 
+def hint():
+    """One-line install hint for Lua 5.3 for the current operating system."""
+    if sys.platform == 'darwin':
+        return 'macOS: brew install lua@5.3 (found in the keg-only directory without linking)'
+    if os.name == 'nt':
+        return ('Windows: Lua 5.3 Windows binaries (LuaBinaries, lua-5.3.6_Win64_bin.zip from '
+                'luabinaries.sourceforge.net); put lua53.exe and luac53.exe on PATH or set CLUAI_LUA/CLUAI_LUAC')
+    return 'Linux: apt install lua5.3 (or python3 -I tools/luatools.py --fetch without root on Debian/Ubuntu)'
+
+
 def main(argv):
     """Prints the found paths; with --fetch tries the Linux package download first when nothing is found."""
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     if '--fetch' in argv and find('luac') is None:
         fetch_debian()
     luac, lua = find('luac'), find('lua')
     print(f'LUAC={luac or ""}')
     print(f'LUA={lua or ""}')
     if not luac or not lua:
-        print('Lua 5.3 not found: macOS brew install lua@5.3; Windows LuaBinaries 5.3 on PATH or CLUAI_LUAC/'
-              'CLUAI_LUA; Linux apt install lua5.3 or luatools.py --fetch', file=sys.stderr)
+        print('Lua 5.3 not found. ' + hint(), file=sys.stderr)
         return 1
     return 0
 
