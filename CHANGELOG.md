@@ -2,6 +2,74 @@
 
 All notable changes of cluAiToolset. Format: Keep a Changelog; versions: SemVer.
 
+## [0.4.0] - 2026-11-30
+
+### Summary
+
+Second source check: claims checked against the Object Manager 1.13.1 code, the real generator, the firmware dump,
+project snapshots and a diagnostic pack; where a source settled a fact, the fact replaced the earlier rule. Checked
+by unit tests and by one build on a copy of a real project with the real Object Manager 1.13.1 generator. The index
+check of RAW-ALLOWED scripts and the event handler comparison were run on real project data; nothing was tested on
+a controller. Not run on macOS or Windows.
+
+### Added
+
+- Raw generated forms in a script (`obj:get/set/execute/add_event` with indexes, `setVar`, `getVar`) are errors.
+  Only a script whose header carries `-- RAW-ALLOWED: op. YYYY-MM-DD <reason>`, written on the operator's order, may
+  use them; they are then warnings.
+- Every build checks the indexes of RAW-ALLOWED scripts against the module interfaces of the project: an index the
+  object does not have stops the build, a call on an object known only at run time is listed with the meaning of
+  the index on each class the script names. `omp.py raw` runs the same check alone.
+- The comparison with a diagnostic pack also compares the event handlers with the controller's `om.lua`.
+- The generated-code check reports disabled (`--INACTIVE`) event commands.
+- User features of type BOOLEAN and OTHER can be added, with the initial value rules of Object Manager.
+
+### Changed
+
+- Every `->` in a comment is an error, also in a commented-out statement: Object Manager translates paths in
+  comments and refuses the configuration when a name does not exist.
+- `OBJECT:new` in a script is a warning instead of an error: there was no source for the ban.
+- A script that is missing from its controller's script list is a warning: Object Manager adds it when it opens the
+  project.
+- New names follow the Object Manager rules per kind of name: feature names at most 100 characters and not equal to
+  a built-in feature or script parameter of the same controller; script names not equal to a feature or method of
+  their controller; parameter names unique and not equal to a feature of the controller.
+- "persist" is refused on every controller where Object Manager does not offer it (anything but a CLU Z-Wave with
+  interface 0x1FF or newer) and for type OTHER.
+- A draft build ends with `build: DRAFT <file>` instead of `build: OK <file>`.
+- The installer checks the Java the generator will really use for the given Object Manager.
+
+### Fixed
+
+- `omp.py diff` and `omp.py summary` leave no temporary copy of a package behind when an input cannot be read.
+- The linter and the deployed-code comparison report an unknown option without a traceback; the generated-code check
+  reports a wrong `luac` path the same way.
+- The deployed-code comparison no longer reports every event handler as missing on the controller.
+
+### Documentation
+
+- Persistence: Object Manager writes storage code only for a CLU Z-Wave with interface 0x1FF or newer, so a Gate or
+  Wi-Fi device keeps no user feature across a restart. This replaces the 0.3.0 statement that persistence works on
+  Gates; the required fact "Gate persistence" was replaced by "no persistence on Gate" for that reason.
+- Object Manager refuses a send only for an untranslatable OML line; it has no Lua parser, so plain Lua errors reach
+  the controller. The required fact "OM never checks Lua syntax" was reworded to "OM has no Lua parser".
+- Object Manager rebuilds the script lists when it opens a project; the required fact "scripts list" (a script
+  missing from the list is not sent) was replaced for that reason.
+- The reserved name list applies to every name Object Manager gives, never to script text; per-kind name rules in a
+  table; the Send dialog names the wrong line.
+- Gate start-up event, Wi-Fi devices as Gate-class controllers, Gate library facts, storage methods, inactive
+  modules, application files, the "Send all" behaviour of the send flag.
+- Object facts: digital input events of 2.0 modules, DIMM `HoldValue`, interface dependence of indexes, LED_CCT
+  modules, thermostat source polling and the features `OnInit` writes, presence `DetectionDelay`, timer limits, user
+  feature types and conversions.
+- Object Manager wording: File > Open project, Save project as, "Send all" ("Wyślij wszystko"); no "import".
+- Workflow: print the package version also from a script that runs after the start; diagnostic pack comparison
+  against the backup package inside it; service console list extended; reset reason and `[CLU]` line labels.
+
+### Plan
+
+- Apply the same rule changes to the shared coding rules and the reference installation's project file.
+
 ## [0.3.0] - 2026-11-30
 
 ### Summary
