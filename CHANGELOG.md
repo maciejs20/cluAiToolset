@@ -23,6 +23,10 @@ Windows and not built against a real project in this version.
 
 ### Fixed
 
+- A package built without the generator check gets the suffix `-draft` and never the delivery name.
+- The generated-code check refuses to run without `luac` instead of passing silently, and finds `luac` itself.
+- The log reader reports bad arguments without a traceback.
+
 - The linter reports a comment after an assignment to an OML path; the generated code would not compile.
 - The linter no longer says the generator "may" read OML in a comment: Object Manager refuses the configuration.
 

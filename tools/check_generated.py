@@ -13,6 +13,9 @@ from pathlib import Path
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import luatools  # noqa: E402  (finds luac 5.3 and the environment it needs)
+
 # structural lines that may legitimately appear commented in generated code and in the source alike
 TRIVIAL = ('end', 'else', 'do', 'then')
 
@@ -49,7 +52,7 @@ def _luac_fails(luac, path, clu, name):
     """1 when luac -p rejects path (prints SYNTAX), 0 otherwise or without luac."""
     if not luac:
         return 0
-    r = subprocess.run([luac, '-p', path], capture_output=True, text=True)
+    r = subprocess.run([luac, '-p', path], capture_output=True, text=True, env=luatools.run_env())
     if r.returncode:
         print('SYNTAX', clu, name, r.stderr.strip())
         return 1
@@ -60,8 +63,15 @@ def main(argv):
     """Runs both checks over every <CLU>/<script>.lua of the generated dir and prints the summary line."""
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+    if len(argv) < 3:
+        print(__doc__)
+        return 2
     out, src = argv[1], argv[2]
-    luac = argv[3] if len(argv) > 3 else None
+    luac = argv[3] if len(argv) > 3 else luatools.find('luac')
+    if not luac:
+        # without luac the syntax check would silently pass; refuse instead
+        print('check_generated: luac 5.3 not found; run luatools.py or pass its path')
+        return 2
     commented = 0
     syntax = 0
     for clu in sorted(os.listdir(out)):

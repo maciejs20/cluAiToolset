@@ -5,6 +5,7 @@ import io
 import os
 import stat
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from tests.support import fixture
@@ -65,11 +66,13 @@ class MainTest(unittest.TestCase):
         self.out = os.path.join(self.tmp, 'out')
         self.src = os.path.join(self.tmp, 'src')
 
-    def test_clean_project_passes(self):
+    def test_missing_luac_is_refused(self):
         write(os.path.join(self.out, 'CLU1', 'a.lua'), 'x = 1\n')
         write(os.path.join(self.src, 'CLU1', 'a.lua'), 'x = 1\n')
-        code, text = self.run_main(self.out, self.src)
-        self.assertEqual((code, text), (0, 'commented_code_lines=0 syntax_errors=n/a\n'))
+        with mock.patch.object(check_generated.luatools, 'find', return_value=None):
+            code, text = self.run_main(self.out, self.src)
+        self.assertEqual(code, 2)
+        self.assertIn('luac 5.3 not found', text)
 
     def test_commented_code_fails(self):
         write(os.path.join(self.out, 'CLU1', 'a.lua'), '-- x = 1\n')

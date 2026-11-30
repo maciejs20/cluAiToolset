@@ -72,14 +72,18 @@ def main(argv):
         sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     args = list(argv[1:])
     port = DEFAULT_PORT
-    if '--port' in args:
-        i = args.index('--port')
-        port = int(args[i + 1])
-        del args[i:i + 2]
-    if len(args) != 3:
+    try:
+        if '--port' in args:
+            i = args.index('--port')
+            port = int(args[i + 1])
+            del args[i:i + 2]
+        if len(args) != 3:
+            raise ValueError('wrong number of arguments')
+        host, seconds, out = args[0], float(args[1]), args[2]
+    except (ValueError, IndexError) as e:
+        print(f'clu_log: {e}')
         print(__doc__)
         return 2
-    host, seconds, out = args[0], float(args[1]), args[2]
     try:
         lines = read_log(host, seconds, port)
     except OSError as e:

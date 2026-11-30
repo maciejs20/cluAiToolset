@@ -270,6 +270,10 @@ def cmd_build(args):
         if om_home:
             transpile_check(work, om_home)
         else:
+            # a draft never carries the delivery name: it must not be mistaken for a checked package
+            m['output'] = m['output'][:-len('.omp')] + '-draft.omp'
+            if os.path.exists(m['output']):
+                raise omplib.OmpError(f'output exists, refusing to overwrite: {m["output"]}')
             print('transpile: SKIPPED (--no-transpile); DRAFT package, not for delivery')
         res = omplib.pack(m['base'], work, m['output'])
         print(f'pack: changed={len(res["changed"])} added={len(res["added"])} removed={len(res["removed"])}')

@@ -44,7 +44,7 @@ class BuildTest(unittest.TestCase):
         code, text = self.run_build()
         self.assertEqual(code, 0, text)
         self.assertIn('DRAFT package', text)
-        out = os.path.join(self.tmp, 'projekt-1.1.0.omp')
+        out = os.path.join(self.tmp, 'projekt-1.1.0-draft.omp')
         old, t1 = omp.load_project(self.base)
         new, t2 = omp.load_project(out)
         self.addCleanup(lambda: [__import__('shutil').rmtree(t) for t in (t1, t2)])
@@ -71,7 +71,7 @@ class BuildTest(unittest.TestCase):
         code, text = self.run_build()
         self.assertEqual(code, 0, text)
         self.assertIn('send flag: set on CLU221000001', text)
-        new, tmp = omp.load_project(os.path.join(self.tmp, 'projekt-1.1.0.omp'))
+        new, tmp = omp.load_project(os.path.join(self.tmp, 'projekt-1.1.0-draft.omp'))
         self.addCleanup(__import__('shutil').rmtree, tmp)
         self.assertEqual((omplib.is_dirty(new, 'CLU221000001'), omplib.is_dirty(new, 'Gate1')), (True, False))
 
@@ -84,7 +84,7 @@ class BuildTest(unittest.TestCase):
                                     'commands': ['CLU221000001->calc()', 'CLU221000001->onInit()']}]
         code, text = self.run_build()
         self.assertEqual(code, 0, text)
-        new, tmp = omp.load_project(os.path.join(self.tmp, 'projekt-1.1.0.omp'))
+        new, tmp = omp.load_project(os.path.join(self.tmp, 'projekt-1.1.0-draft.omp'))
         self.addCleanup(__import__('shutil').rmtree, tmp)
         self.assertEqual(omplib.summarize(new)['events']['lamp_kitchen.OnSwitchOn'],
                          ['CLU221000001->calc()', 'CLU221000001->onInit()'])
@@ -134,7 +134,7 @@ class BuildTest(unittest.TestCase):
         Path(self.tmp, 'src', 'onInit.lua').write_text('local PROJECT_VERSION = "1.0.9"\n', encoding='utf-8')
         code, text = self.run_build()
         self.assertEqual((code, 'PROJECT_VERSION is not "1.1.0"' in text), (2, True), text)
-        self.assertFalse(os.path.exists(os.path.join(self.tmp, 'projekt-1.1.0.omp')))
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, 'projekt-1.1.0-draft.omp')))
 
     def test_edit_touching_other_lines_stops_build(self):
         real = omplib.set_property
@@ -151,7 +151,7 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(code, 2, text)
         self.assertIn('outside the parts it reports', text)
         self.assertIn('192.0.2.99', text)
-        self.assertFalse(os.path.exists(os.path.join(self.tmp, 'projekt-1.1.0.omp')))
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, 'projekt-1.1.0-draft.omp')))
 
     def test_changed_script_must_exist(self):
         self.manifest['scripts'][0]['new'] = False
@@ -168,7 +168,7 @@ class BuildTest(unittest.TestCase):
         code, text = self.run_build()
         self.assertEqual(code, 1, text)
         self.assertIn('unknown object CLU221000001->ghost', text)
-        self.assertFalse(os.path.exists(os.path.join(self.tmp, 'projekt-1.1.0.omp')))
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, 'projekt-1.1.0-draft.omp')))
 
 
 if __name__ == '__main__':
