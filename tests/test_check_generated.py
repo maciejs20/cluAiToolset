@@ -74,6 +74,22 @@ class MainTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn('luac 5.3 not found', text)
 
+    def test_luac_path_that_does_not_exist_is_refused(self):
+        write(os.path.join(self.out, 'CLU1', 'a.lua'), 'x = 1\n')
+        write(os.path.join(self.src, 'CLU1', 'a.lua'), 'x = 1\n')
+        code, text = self.run_main(self.out, self.src, os.path.join(self.tmp, 'no-luac'))
+        self.assertEqual(code, 2)
+        self.assertIn('check_generated: luac not found or not executable', text)
+
+    def test_inactive_line_in_events_file_fails(self):
+        write(os.path.join(self.out, 'CLU1', '_events.lua'),
+              'function EventsFor_CLU1_0()\n--INACTIVE DOU1:execute(1, 0)\nend\n')
+        os.makedirs(self.src)
+        code, text = self.run_main(self.out, self.src)
+        self.assertEqual(code, 1)
+        self.assertIn("INACTIVE CLU1 _events.lua ['--INACTIVE DOU1:execute(1, 0)']", text)
+        self.assertIn('commented_code_lines=1 syntax_errors=0', text)
+
     def test_commented_code_fails(self):
         write(os.path.join(self.out, 'CLU1', 'a.lua'), '-- x = 1\n')
         write(os.path.join(self.src, 'CLU1', 'a.lua'), 'x = 1\n')

@@ -2,14 +2,16 @@
 
 OM 1.13.1 refuses untranslatable lines (the generator fails, see om_generate's FAIL lines) and never checks Lua
 syntax, so the main check here is luac -p on every generated file, including the event handlers (_events.lua).
-It also reports a source line that appears commented out in the generated code or an --INACTIVE line, which other
-OM versions or inactive modules can produce.
+It also reports a source line that appears commented out in the generated code, and every --INACTIVE line in the
+scripts and in the event handlers (_events.lua): the generator writes it for a command or event registration of an
+object on an inactive module or a removed controller (from OM code), and such a command never runs.
 Usage: python3 -I check_generated.py <generated_dir> <project_scripts_dir> [luac]
-Exit code: 0 when commented_code_lines=0 and syntax_errors=0 (or n/a), 1 otherwise.
+Exit code: 0 when commented_code_lines=0 and syntax_errors=0, 1 otherwise, 2 when luac is missing or not runnable.
 """
 from collections import Counter
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
@@ -48,10 +50,14 @@ def commented_lines(generated_path, source_path):
     return bad
 
 
+def inactive_lines(generated_path):
+    """--INACTIVE lines of a generated file (stripped)."""
+    lines = Path(generated_path).read_text(encoding='utf-8', errors='replace').split('\n')
+    return [line.strip() for line in lines if line.strip().startswith('--INACTIVE')]
+
+
 def _luac_fails(luac, path, clu, name):
-    """1 when luac -p rejects path (prints SYNTAX), 0 otherwise or without luac."""
-    if not luac:
-        return 0
+    """1 when luac -p rejects path (prints SYNTAX), 0 otherwise."""
     r = subprocess.run([luac, '-p', path], capture_output=True, text=True, env=luatools.run_env())
     if r.returncode:
         print('SYNTAX', clu, name, r.stderr.strip())
@@ -72,6 +78,9 @@ def main(argv):
         # without luac the syntax check would silently pass; refuse instead
         print('check_generated: luac 5.3 not found; run luatools.py or pass its path')
         return 2
+    if shutil.which(luac) is None:
+        print(f'check_generated: luac not found or not executable: {luac}')
+        return 2
     commented = 0
     syntax = 0
     for clu in sorted(os.listdir(out)):
@@ -79,6 +88,10 @@ def main(argv):
             gen_path = os.path.join(out, clu, f)
             src_path = os.path.join(src, clu, f)
             if f.startswith('_'):
+                bad = inactive_lines(gen_path)
+                if bad:
+                    commented += len(bad)
+                    print('INACTIVE', clu, f, bad[:5])
                 syntax += _luac_fails(luac, gen_path, clu, f)
                 continue
             if not os.path.exists(src_path):
@@ -90,7 +103,7 @@ def main(argv):
                 commented += len(bad)
                 print('COMMENTED', clu, f, bad[:5])
             syntax += _luac_fails(luac, gen_path, clu, f)
-    print(f'commented_code_lines={commented} syntax_errors={syntax if luac else "n/a"}')
+    print(f'commented_code_lines={commented} syntax_errors={syntax}')
     return 0 if commented == 0 and syntax == 0 else 1
 
 
