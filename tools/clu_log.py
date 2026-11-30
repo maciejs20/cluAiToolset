@@ -3,6 +3,8 @@
 Read only: the tool sends nothing to the controller. The controller sends log lines only when its TelnetLogLevel
 feature is above 0, keeps no history (only lines from the moment of connecting) and serves one reader: another
 log reader (for example a log server) may be disconnected or may block this one.
+Telnet negotiation bytes (0xFF + command [+ option]) are removed from the text. Ctrl+C ends the reading early and
+keeps what was received.
 Usage: python3 -I clu_log.py <controller address> <seconds> <out_file> [--port 23]
 Prints the number of lines and the first and last line; exit 1 when the connection fails.
 """
@@ -15,26 +17,59 @@ CONNECT_TIMEOUT_S = 5      # connection attempt limit
 READ_TIMEOUT_S = 1         # socket read timeout; the loop ends at the requested duration
 
 
+IAC = 0xFF                 # telnet "interpret as command" byte
+SB, SE = 250, 240          # subnegotiation begin / end
+OPTION_COMMANDS = (251, 252, 253, 254)   # WILL, WONT, DO, DONT: followed by one option byte
+
+
+def strip_iac(data):
+    """Bytes without telnet command sequences: IAC IAC is one literal 0xFF, IAC SB ... IAC SE is dropped, IAC
+    WILL/WONT/DO/DONT <option> is dropped, any other IAC <command> is dropped; a sequence cut at the end is dropped."""
+    out = bytearray()
+    i, n = 0, len(data)
+    while i < n:
+        if data[i] != IAC:
+            out.append(data[i])
+            i += 1
+        elif i + 1 < n and data[i + 1] == IAC:
+            out.append(IAC)
+            i += 2
+        elif i + 1 < n and data[i + 1] == SB:
+            end = data.find(bytes((IAC, SE)), i + 2)
+            i = n if end < 0 else end + 2
+        elif i + 1 < n and data[i + 1] in OPTION_COMMANDS:
+            i += 3
+        else:
+            i += 2
+    return bytes(out)
+
+
 def read_log(host, seconds, port=DEFAULT_PORT):
-    """List of text lines received from host:port during seconds; raises OSError when the connection fails."""
-    data = b''
+    """List of text lines received from host:port during seconds (Ctrl+C ends early and keeps what was received);
+    raises OSError when the connection fails."""
+    data = bytearray()
     with socket.create_connection((host, port), timeout=CONNECT_TIMEOUT_S) as s:
         s.settimeout(READ_TIMEOUT_S)
         end = time.monotonic() + seconds
-        while time.monotonic() < end:
-            try:
-                chunk = s.recv(4096)
-            except socket.timeout:
-                continue
-            if not chunk:
-                break
-            data += chunk
-    text = data.decode('utf-8', errors='replace').replace('\r', '')
+        try:
+            while time.monotonic() < end:
+                try:
+                    chunk = s.recv(4096)
+                except socket.timeout:
+                    continue
+                if not chunk:
+                    break
+                data += chunk
+        except KeyboardInterrupt:
+            print('clu_log: interrupted, saving what was received')
+    text = strip_iac(bytes(data)).decode('utf-8', errors='replace').replace('\r', '')
     return [line for line in text.split('\n') if line.strip()]
 
 
 def main(argv):
     """CLI: reads, writes the file, prints a summary."""
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     args = list(argv[1:])
     port = DEFAULT_PORT
     if '--port' in args:
