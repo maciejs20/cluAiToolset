@@ -3,8 +3,12 @@
 Catches the mistakes that make Object Manager refuse the configuration (it refuses the send when a line cannot be
 translated), that produce Lua the generator does not check, or that break the controller at run time; warns about
 style rules and run-time risks.
+Raw post-preprocessor forms (obj:get/set/execute/add_event with indexes, setVar/getVar) are forbidden (ERROR) unless
+the script header carries `-- RAW-ALLOWED: op. YYYY-MM-DD <reason>` (the operator's order, op. 2026-11-30); then they
+are warnings and `omp.py build` checks their indexes against the project's module interfaces (tools/rawcheck.py).
 Usage: python3 -I oml_lint.py [--gate] <file.lua> ...   (--gate: the file runs on a Gate controller)
-Exit code 1 when any ERROR is found. Library use: lint_text(text, gate=False) -> list of (level, line, message).
+Exit code 1 when any ERROR is found, 2 on a usage error. Library use: lint_text(text, gate=False) -> list of
+(level, line, message); raw_allowed(text) -> True, False or None (malformed RAW-ALLOWED line).
 """
 import re
 import sys
@@ -22,8 +26,8 @@ OML_ASSIGN_RE = re.compile(r'\w+->\w+(?:->\w+%?)?\s*([+\-*/]?)=(?!=)')
 GATE_UNCONFIRMED_LIBS = ('string.', 'table.', 'math.', 'coroutine.', 'utf8.')
 # library functions confirmed on device on a Gate HTTP (docs/06-clu-vs-gate.md)
 GATE_CONFIRMED = ('string.format', 'string.sub', 'table.insert', 'table.concat')
-RESERVED_REASON = ("is on Object Manager's reserved list for object names; the generator accepts it in scripts; "
-                   'rename for clarity')
+RESERVED_REASON = ("is on Object Manager's reserved name list; OM checks that list for the names it gives (controllers, "
+                   'objects, scripts, parameters, user features), not for script text; rename for clarity')
 # names of OM's reserved list that are neither Lua globals nor globals of the generated code: harmless in a script
 OM_ONLY = {'this', 'log', 'value', 'mygrenton', 'jit', 'module', 'arg', 'boolean', 'number', 'thread', 'userdata',
            'scripts', 'applications', 'skrypty', 'aplikacje'}
@@ -34,11 +38,21 @@ FORBIDDEN = [
     (re.compile(r'\bOBJECT\.equal\b'), 'OBJECT.equal is broken (always true); compare technical objects with =='),
     (re.compile(r'\blua_timer_'), 'internal timer functions are not an API; use Timer objects'),
     (re.compile(r'\b_fresk\b'), '_fresk is an internal global of the thermostat mechanism'),
-    (re.compile(r'\bOBJECT\s*:\s*new\b|\bOBJECT\.new\b'), 'creating objects at run time is forbidden'),
 ]
+# raw forms of the generated code (docs/03-oml-generator.md, rule 12): group 1 names the form
+RAW_CALL_RE = re.compile(r'[\w\])]\s*[:.]\s*(get|set|execute|add_event)\b')
+RAW_VAR_RE = re.compile(r'\b(setVar|getVar)\s*\(')
+RAW_ALLOWED_RE = re.compile(r'^--\s*RAW-ALLOWED:\s*op\.\s*\d{4}-\d{2}-\d{2}\s+\S')
+RAW_ERROR = ('raw generated form {}: write the OML path (CLU->object->Feature); raw forms only on the operator\'s order '
+             'with a header line "-- RAW-ALLOWED: op. YYYY-MM-DD <reason>"')
+RAW_WARN = 'raw generated form {} (RAW-ALLOWED): omp.py build checks its indexes against the module interfaces'
+ARROW_IN_COMMENT = ('"->" in a comment: Object Manager translates paths in comments and refuses the configuration when '
+                    'a name does not exist; write "of" or "to" instead')
 WARNINGS = [
     (re.compile(r'\bevent_args\s*\[\s*1\s*\]'), 'event_args[1] is unreliable (dimmer value is corrupt); read the '
-                                                'feature with get() instead'),
+                                                'feature through its OML path instead'),
+    (re.compile(r'\bOBJECT\s*:\s*new\b|\bOBJECT\.new\b'), 'OBJECT:new creates an object outside the Object Manager '
+                                                        'configuration; OM does not know it'),
     (re.compile(r'\bfunction\s*\('), 'anonymous function; use a named function'),
     (re.compile(r'^\s*if\b.*\bthen\b\s*\S.*\bend\s*$'), 'one-line if; write a full block'),
     (re.compile(r'\bprint\s*\('), 'print is not the controller log; use logInfo'),
@@ -122,9 +136,28 @@ def strip_strings(code):
     return re.sub(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', '""', code)
 
 
+def raw_allowed(text):
+    """True when the header (the comment and blank lines before the first code line) holds a valid
+    `-- RAW-ALLOWED: op. YYYY-MM-DD <reason>` line, None when it holds a RAW-ALLOWED line without date or reason,
+    False otherwise."""
+    found = False
+    for line in text.replace('\r', '').split('\n'):
+        stripped = line.strip()
+        if stripped and not stripped.startswith('--'):
+            break
+        if 'RAW-ALLOWED' in stripped:
+            if not RAW_ALLOWED_RE.match(stripped):
+                return None
+            found = True
+    return found
+
+
 def lint_text(text, gate=False):
     """Returns a list of (level, line_number, message) for one script source."""
     out = []
+    allowed = raw_allowed(text)
+    if allowed is None:
+        out.append(('ERROR', 0, 'RAW-ALLOWED header line needs the form "-- RAW-ALLOWED: op. YYYY-MM-DD <reason>"'))
     raw = text.encode('utf-8')
     if re.search(rb'[^\x00-\x7F]', raw):
         out.append(('ERROR', 0, 'non-ASCII characters (OM sources are ASCII; write Polish without diacritics)'))
@@ -137,18 +170,26 @@ def lint_text(text, gate=False):
         code, comment, in_long = split_code_comment(line, in_long)
         trailing = bool(comment) and line.rstrip().endswith(comment.rstrip())
         out.extend(_lint_line(n, code, comment if trailing else '', comment, gate))
+        out.extend(_lint_raw(n, strip_strings(code), allowed is True))
     return out
+
+
+def _lint_raw(n, bare, allowed):
+    """Raw generated forms on one line: ERROR, or WARN when the script header allows them (RAW-ALLOWED)."""
+    forms = [m.group(1) for m in RAW_CALL_RE.finditer(bare)] + [m.group(1) for m in RAW_VAR_RE.finditer(bare)]
+    if not forms:
+        return []
+    names = ', '.join(sorted(set(forms)))
+    return [('WARN', n, RAW_WARN.format(names))] if allowed else [('ERROR', n, RAW_ERROR.format(names))]
 
 
 def _lint_line(n, code, trailing, comment, gate):
     """Checks of one line: OML layout, forbidden constructs, warnings and Gate library use. `trailing` is the
-    comment that ends the line ('' when none), `comment` every comment text of the line."""
+    comment that ends the line ('' when none), `comment` every comment text of the line. Every "->" in a comment
+    is an ERROR, commented-out statements included (op. 2026-11-30)."""
     out = []
-    if '->' in comment and not _is_commented_oml(comment):
-        out.append(('ERROR', n, '"->" in a comment: Object Manager translates it and refuses the configuration when '
-                                'it is not a valid OML path'))
-    elif '->' in comment:
-        out.append(('WARN', n, 'commented-out OML statement: the generator still translates it; delete the line'))
+    if '->' in comment:
+        out.append(('ERROR', n, ARROW_IN_COMMENT))
     bare = strip_strings(code)
     if bare.rstrip().endswith('->') or bare.lstrip().startswith('->'):
         out.append(('ERROR', n, 'OML path split across lines: keep every OML command on one line'))
@@ -172,8 +213,8 @@ def _lint_line(n, code, trailing, comment, gate):
 
 def _lint_names(n, bare):
     """Reserved names (case-insensitive). A local, function or global named from OM's reserved list is a WARN: OM
-    checks that list only for object names and the generator copies such script names unchanged (checked with the
-    real generator, op. 2026-11-30). A function or global that overwrites a global of the generated code or a
+    checks that list for the names it gives, never for script text, and the generator copies such script names
+    unchanged (checked with the real generator; op. 2026-11-30). A function or global that overwrites a global of the generated code or a
     standard Lua global (setVar, OnInit, t, print, ...) is an ERROR. A local may shadow those inside its own scope
     (production scripts do, generator output checked)."""
     loc = re.match(r'\s*local\s+([A-Za-z_]\w*)\s*=', bare)
@@ -258,21 +299,26 @@ def _lint_two_commands(n, bare):
     return []
 
 
-def _is_commented_oml(comment):
-    """True for a comment that is exactly a commented-out OML statement (allowed by OM), e.g. '-- A->b->C()'."""
-    body = comment[2:].strip()
-    return re.fullmatch(r'[\w.]+->[\w]+(->[\w%]+)?(\s*\(.*\)|\s*=\s*.+)?', body) is not None
-
-
 def main(argv):
-    """CLI: lints every file, prints findings, returns 1 when an ERROR was found."""
+    """CLI: lints every file, prints findings; returns 1 when an ERROR was found, 2 on an unknown option or a file
+    that cannot be read (message, no traceback)."""
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     gate = '--gate' in argv
     files = [a for a in argv[1:] if a != '--gate']
+    unknown = [a for a in files if a.startswith('-')]
+    if unknown or not files:
+        print(f'oml_lint: unknown option {unknown[0]}' if unknown else 'oml_lint: no file given')
+        print('usage: python3 -I oml_lint.py [--gate] <file.lua> ...')
+        return 2
     errors = 0
     for path in files:
-        for level, line, msg in lint_text(Path(path).read_text(encoding='utf-8', errors='replace'), gate):
+        try:
+            text = Path(path).read_text(encoding='utf-8', errors='replace')
+        except OSError as e:
+            print(f'oml_lint: cannot read {path}: {e.strerror}')
+            return 2
+        for level, line, msg in lint_text(text, gate):
             print(f'{level} {path}:{line}: {msg}')
             errors += level == 'ERROR'
     print(f'oml_lint: files={len(files)} errors={errors}')

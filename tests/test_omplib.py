@@ -308,8 +308,8 @@ class CheckProjectTest(unittest.TestCase):
     def test_lint_errors_are_project_errors(self):
         _append(os.path.join(self.p, 'scripts', 'CLU221000001', 'onInit.lua'), '-- see A->b\n')
         errors, _ = omplib.check_project(self.p)
-        self.assertEqual(errors, ['CLU221000001/onInit.lua:5: "->" in a comment: Object Manager translates it and '
-                                  'refuses the configuration when it is not a valid OML path'])
+        import oml_lint
+        self.assertEqual(errors, ['CLU221000001/onInit.lua:5: ' + oml_lint.ARROW_IN_COMMENT])
 
     def test_event_with_more_than_four_commands_is_warning(self):
         omplib.set_event_commands(self.p, 'lamp_kitchen', 'OnSwitchOn', ['CLU221000001->onInit()'] * 4)
