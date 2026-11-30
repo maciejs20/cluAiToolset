@@ -105,6 +105,8 @@ operator orders it. The build is described by a manifest (JSON) kept with the ch
 3. sets the send flag of every controller the manifest touches (scripts, features, the owner of every changed
    property) and checks that every `version_check` script contains `local PROJECT_VERSION = "<version>"`;
 4. runs the static project check (below); any error stops the build;
+   Every edit of `system.xml` reports the ranges it changes; a change of any other line stops the build with "edit
+   changed system.xml outside the parts it reports";
 5. compares the model before and after: nothing may be removed, and the added and changed items must be exactly the
    ones the manifest asks for ("nothing lost, nothing extra");
 6. runs the real OM generator on every script and on the event handlers of every controller (an untranslatable line
@@ -137,7 +139,7 @@ device with its status), `config.txt`, `main.lua`, `om.lua`, `user.lua`, `debug.
 crash record), plus the OM log, the project zip and an automatic project backup. Use it to:
 
 - prove what really runs: compare each function of the controller's `user.lua` with the Lua the generator produces
-  from the package (`tools/om_generate.py`);
+  from the package (`tools/om_generate.py`, then `tools/compare_user_lua.py`);
 - read firmware versions and device status;
 - get the operator's current project state (the backup `.omp` in the pack).
 

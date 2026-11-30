@@ -6,7 +6,7 @@ All notable changes of cluAiToolset. Format: Keep a Changelog; versions: SemVer.
 
 ### Summary
 
-Fixes from the independent review of 0.1.0. Checked by unit tests (77) and by a build on a copy of a real project
+Fixes from the independent review of 0.1.0. Checked by unit tests (182) and by a build on a copy of a real project
 with the real Object Manager 1.13.1 generator (`ok=58 fail=0`, `build: OK`). Not run on macOS or Windows.
 
 ### Added
@@ -14,8 +14,12 @@ with the real Object Manager 1.13.1 generator (`ok=58 fail=0`, `build: OK`). Not
 - The build refuses a version that is not higher than the base package and every package next to the output.
 - The build warns when the package does not make the controllers log its version.
 - Projects with visual (diagram) scripts build: those scripts are reported as `VISUAL`, not as a failure.
-- The linter reports an OML assignment followed by more code on its line, compound operators on OML paths and
-  commented-out OML statements.
+- The linter reports an OML assignment followed by more code on its line, compound operators on OML paths,
+  commented-out OML statements and two OML commands on one line; long-bracket strings and comments are handled.
+- `setup.py` installs the skill with the toolset path written in and checks Python, Java and Lua (`--check` only
+  reports).
+- `compare_user_lua.py` compares the functions of a controller's `user.lua` with the generator output.
+- Every edit of `system.xml` reports the ranges it changes; a change of any other line stops the build.
 
 ### Changed
 
@@ -29,12 +33,17 @@ with the real Object Manager 1.13.1 generator (`ok=58 fail=0`, `build: OK`). Not
 
 ### Fixed
 
+- The Lua finder also looks in the Homebrew keg-only paths and names a Windows source; `LD_LIBRARY_PATH` no longer
+  gets an empty entry.
+- The generated-code check no longer flags a comment that the source also has as a comment.
+- The log reader removes telnet control sequences, keeps what it received on Ctrl+C and handles long sessions.
+- Tool output is UTF-8 on Windows consoles.
 - A failed build no longer leaves a package with the final name; packing writes a temporary file and renames it.
 - Packing refuses to drop entries of the base package.
 - Editing `system.xml` keeps CRLF line ends and a byte order mark.
 - The send flag is set also on a controller without a script folder.
 - The documentation no longer says that Object Manager silently comments out untranslatable lines; it refuses the
-  send. Docs aligned with the tools (features and event commands are set by the toolset, no git for the user).
+  send. Trust labels unified to the five defined in the platform document and checked by a test. Docs aligned with the tools (features and event commands are set by the toolset, no git for the user).
 
 ## [0.1.0] - 2026-11-30
 

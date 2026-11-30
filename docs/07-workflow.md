@@ -35,7 +35,8 @@ reported as not done; nothing is "probably fine".
 2. Unpack it into a fresh directory: `python3 -I tools/omp.py unpack <package> <dir>`.
 3. If a diagnostic pack exists, prove that the package is what runs: generate the Lua
    (`python3 -I tools/om_generate.py --om-home <OM> <dir> <out>`) and compare each function with `user.lua` from the
-   pack. Report every difference instead of merging silently.
+   pack (`python3 -I tools/compare_user_lua.py <user.lua> <out>/<controller> [--diff]`: SAME, DIFFERS, ONLY_DEPLOYED,
+   ONLY_PACKAGE per function). Report every difference instead of merging silently.
 4. Run `python3 -I tools/omp.py check <dir>` and note the existing warnings (baseline).
 
 ## 3. Read before writing
