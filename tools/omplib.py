@@ -27,9 +27,14 @@ from xml.sax.saxutils import escape, unescape
 BOM = b'\xef\xbb\xbf'                # UTF-8 byte order mark, kept when present
 GATE_HW_TYPES = {'00000012'}         # hardwareType of the Gate family (HTTP, Alarm, Modbus) in system.xml
 MAIN_HW_TYPES = {'00000013'}         # hardwareType of the main CLU (Z-Wave) controller
-FEATURE_TYPES = {'NUMBER', 'STRING'}  # user feature types this tool writes (the ones seen in real projects)
+# user feature types offered by OM's user-feature window (from OM code); real projects hold NUMBER and STRING
+FEATURE_TYPES = {'NUMBER', 'STRING', 'BOOLEAN', 'OTHER'}
 PARAM_TYPES = {'NUMBER', 'STRING'}    # script parameter types this tool writes
 NAME_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
+FEATURE_NAME_MAX = 100        # OM refuses longer user feature names (from OM code)
+PERSIST_STRING_MAX = 1000     # OM refuses a longer initial value of a persistent STRING feature (from OM code)
+PERSIST_MIN_API = 0x1FF       # OM writes storage code only for hardware type 0x13 from this interface version on
+NUMBER_VALUE_RE = re.compile(r'^[0-9.-]+$')  # characters OM accepts in a NUMBER initial value (from OM code)
 # Names on Object Manager's reserved-word list (compared without regard to case; OM refuses them as object names, and
 # the toolset forbids them in scripts too: design decision, op. 2026-11-30) plus globals of the generated code and of
 # the firmware run time (tool decision): a user feature or script with such a name would overwrite them.
@@ -237,7 +242,8 @@ def _own_child_span(text, start, end, tag):
 
 
 def controllers(text):
-    """List of controller dicts: name, name_on_clu, hw_type, kind ('clu', 'gate', 'other'), start, end."""
+    """List of controller dicts: name, name_on_clu, hw_type, fw (interface version, hex text, '' when absent),
+    kind ('clu', 'gate', 'other'), start, end."""
     out = []
     for m in re.finditer(r'<clu id="\d+">\s*<name>(\w+)</name>', text):
         start = m.start()
@@ -246,9 +252,10 @@ def controllers(text):
         on_clu = re.search(r'<nameOnCLU>(\w+)</nameOnCLU>', body)
         hw = re.search(r'<hardwareType>(\w+)</hardwareType>', body)
         hw_type = hw.group(1) if hw else ''
+        fw = re.search(r'<firmwareVersion>(\w+)</firmwareVersion>', body)
         kind = 'gate' if hw_type in GATE_HW_TYPES else ('clu' if hw_type in MAIN_HW_TYPES else 'other')
         out.append({'name': m.group(1), 'name_on_clu': on_clu.group(1) if on_clu else '', 'hw_type': hw_type,
-                    'kind': kind, 'start': start, 'end': end})
+                    'fw': fw.group(1) if fw else '', 'kind': kind, 'start': start, 'end': end})
     return out
 
 
@@ -330,10 +337,12 @@ def _name_taken(project_dir, text, name, feature_of=None):
     differing only in case would overwrite the first on Windows and macOS). With feature_of (a controller name) the
     name is for a new user feature of that controller: user features of other controllers do not count, because OM
     allows the same feature name on different controllers, each a separate Lua state (confirmed in snapshot,
-    op. 2026-11-30)."""
+    op. 2026-11-30). Script parameter names do not count here."""
     low = name.lower()
     if feature_of is not None:
         text = _without_foreign_features(text, feature_of)
+    # script parameters are checked per controller by their callers (OM scope)
+    text = re.sub(r'(<ScriptParameter id="\d+">\s*)<name>[^<]*</name>', r'\1', text)
     used = re.findall(r'<name>([^<]+)</name>', text) + re.findall(r'<nameOnCLU>([^<]+)</nameOnCLU>', text)
     if any(u.lower() == low for u in used):
         return True
@@ -368,7 +377,6 @@ def _indent_of(text, pos):
 
 def _param_xml(xid, param, indent):
     """XStream ScriptParameter for {'name', 'type', 'default'}; returns (xml, next_xid)."""
-    _check_name(param['name'], 'parameter')
     ptype = param.get('type', 'NUMBER')
     if ptype not in PARAM_TYPES:
         raise OmpError(f'parameter type {ptype} not supported (use {sorted(PARAM_TYPES)})')
@@ -393,15 +401,55 @@ def _params_xml(xid, params, indent):
     return f'{indent}<parameters id="{xid}">\n{body}{indent}</parameters>\n'
 
 
+def _controller_feature_names(project_dir, text, clu_name):
+    """Names of the user features (system.xml) and built-in features (system-gm.json, when it lists the controller)
+    of controller clu_name."""
+    import interfaces
+    c = controller(text, clu_name)
+    names = []
+    span = _own_child_span(text, c['start'], c['end'], 'definedFeaturesList')
+    if span and span[2] is not None:
+        names = re.findall(r'<DefinedFeature id="\d+">\s*<name>(\w+)</name>', text[span[1]:span[2]])
+    gm = interfaces.controller(interfaces.load(project_dir), clu_name)
+    return names + (gm['builtin_features'] if gm else [])
+
+
+def _check_params(project_dir, text, clu_name, params):
+    """Parameter rules of OM's script editor (from OM code): name format, reserved words, no two parameters with the
+    same name, no parameter named like a built-in or user feature of the controller (case-sensitive, as OM)."""
+    features = set(_controller_feature_names(project_dir, text, clu_name))
+    seen = set()
+    for p in params:
+        _check_name(p['name'], 'parameter')
+        if p['name'] in seen:
+            raise OmpError(f'parameter {p["name"]} given twice')
+        if p['name'] in features:
+            raise OmpError(f'parameter {p["name"]} has the name of a feature of {clu_name}')
+        seen.add(p['name'])
+
+
+def _check_script_name(project_dir, text, clu_name, name):
+    """Script name rules: format and reserved words; unique in the whole project (toolset rule, stricter than OM,
+    which checks the script's own controller); not a built-in or user feature or method of its controller
+    (from OM code). All compared without regard to case."""
+    import interfaces
+    _check_name(name, 'script')
+    if _name_taken(project_dir, text, name):
+        raise OmpError(f'name {name} already used in the project (names are compared without regard to case)')
+    gm = interfaces.controller(interfaces.load(project_dir), clu_name)
+    own = _controller_feature_names(project_dir, text, clu_name) + (gm['methods'] if gm else [])
+    if name.lower() in {n.lower() for n in own}:
+        raise OmpError(f'script name {name} is a feature or method name of {clu_name}')
+
+
 def add_script(project_dir, clu_name, name, source_path, params=None, vd_template=None):
     """Adds script name to controller clu_name: tree node in its script folder, entry in its scripts list,
     scripts/<clu>/<name>.lua copied from source_path and a .lua.vd file (vd_template or the most common .vd of the
     controller). params: list of {'name', 'type' NUMBER|STRING, 'default'}. Returns the new script's object id."""
-    _check_name(name, 'script')
     text = read_model(project_dir)
-    if _name_taken(project_dir, text, name):
-        raise OmpError(f'name {name} already used in the project (names are compared without regard to case)')
     c = controller(text, clu_name)
+    _check_script_name(project_dir, text, clu_name, name)
+    _check_params(project_dir, text, clu_name, params or [])
     folder = _script_folder(text, clu_name)
     if folder is None:
         raise OmpError(f'{clu_name} has no script folder; create the first script in Object Manager')
@@ -459,16 +507,66 @@ def _common_vd(d):
     return os.path.join(d, best[0])
 
 
-def add_feature(project_dir, clu_name, name, ftype='NUMBER', default='0', persist=False):
-    """Adds a user feature to controller clu_name. persist=True makes OM keep it across restarts (storage)."""
-    _check_name(name, 'feature')
+def persistence_supported(c):
+    """True when OM offers 'persist' for controller dict c: hardware type 0x13 (CLU Z-Wave) with interface version
+    0x1FF or newer; OM writes no storage code for any other controller (from OM code)."""
+    try:
+        return c['hw_type'] in MAIN_HW_TYPES and int(c['fw'], 16) >= PERSIST_MIN_API
+    except ValueError:
+        return False
+
+
+def _check_feature_value(name, ftype, default, persist):
+    """Initial value and persistence rules of OM's user-feature window (from OM code)."""
     if ftype not in FEATURE_TYPES:
-        raise OmpError(f'feature type {ftype} not supported here (use {sorted(FEATURE_TYPES)}, others in OM)')
-    text = read_model(project_dir)
-    c = controller(text, clu_name)
-    if _name_taken(project_dir, text, name, feature_of=clu_name):
+        raise OmpError(f'feature type {ftype} not supported (use {sorted(FEATURE_TYPES)})')
+    value = str(default)
+    if ftype == 'NUMBER':
+        try:
+            ok = NUMBER_VALUE_RE.match(value) is not None and float(value) == float(value)
+        except ValueError:
+            ok = False
+        if not ok:
+            raise OmpError(f'feature {name}: NUMBER initial value {value!r} must be digits, "." and "-" only')
+    if ftype == 'BOOLEAN' and value not in ('true', 'false'):
+        raise OmpError(f'feature {name}: BOOLEAN initial value must be true or false, not {value!r}')
+    if persist and ftype == 'OTHER':
+        raise OmpError(f'feature {name}: Object Manager does not persist features of type OTHER')
+    if persist and ftype == 'STRING' and len(value) > PERSIST_STRING_MAX:
+        raise OmpError(f'feature {name}: a persistent STRING value has at most {PERSIST_STRING_MAX} characters')
+
+
+def _check_feature_name(project_dir, text, clu_name, name):
+    """User feature name rules (from OM code): format, reserved words, at most FEATURE_NAME_MAX characters; not used
+    by a user or built-in feature or a script parameter of the same controller, nor by any tree object of the
+    project (all compared without regard to case). The same name on another controller is allowed."""
+    _check_name(name, 'feature')
+    if len(name) > FEATURE_NAME_MAX:
+        raise OmpError(f'feature name {name} is longer than {FEATURE_NAME_MAX} characters')
+    low = name.lower()
+    taken = _name_taken(project_dir, text, name, feature_of=clu_name)
+    if not taken:
+        params = []
+        folder = _script_folder(text, clu_name)
+        if folder:
+            params = re.findall(r'<ScriptParameter id="\d+">\s*<name>(\w+)</name>', text[folder[0]:folder[1]])
+        own = _controller_feature_names(project_dir, text, clu_name) + params
+        taken = low in {n.lower() for n in own}
+    if taken:
         raise OmpError(f'name {name} already used on {clu_name} or in the project (names are compared without regard '
                        'to case)')
+
+
+def add_feature(project_dir, clu_name, name, ftype='NUMBER', default='0', persist=False):
+    """Adds a user feature to controller clu_name. persist=True makes the controller keep its value across restarts
+    (storage); refused on every controller where OM does not offer it (persistence_supported) and for type OTHER."""
+    _check_feature_value(name, ftype, default, persist)
+    text = read_model(project_dir)
+    c = controller(text, clu_name)
+    if persist and not persistence_supported(c):
+        raise OmpError(f'feature {name}: {clu_name} has no persistent features (Object Manager offers "persist" only on '
+                       'a CLU Z-Wave, hardware type 0x13, with interface version 0x1FF or newer)')
+    _check_feature_name(project_dir, text, clu_name, name)
     span = _own_child_span(text, c['start'], c['end'], 'definedFeaturesList')
     if span is None:
         raise OmpError(f'{clu_name} has no definedFeaturesList')
@@ -537,8 +635,9 @@ def _own_features_span(text, head_match):
 def check_project(project_dir, lint=True, strict=None):
     """Static checks of an unpacked project. Returns (errors, warnings) as lists of strings.
 
-    Checks: XML parses; XStream ids unique and every reference resolves; OM object ids unique; every script node is
-    in its controller's scripts list and has scripts/<CLU>/<name>.lua (and .lua.vd); every script file has a node;
+    Checks: XML parses; XStream ids unique and every reference resolves; OM object ids unique; every script node has
+    scripts/<CLU>/<name>.lua (and .lua.vd); a script node missing from its controller's scripts list and a script file
+    without a node are warnings (OM rebuilds the list from the folder on open and ignores a file without a node);
     event commands and scripts call only existing scripts and objects of known controllers; an event with more than
     MAX_EVENT_COMMANDS commands is a warning (move them into a script); oml_lint on sources.
     strict: set of (controller, script) whose lint errors are errors; lint errors of other scripts are reported as
@@ -611,7 +710,8 @@ def _check_controller_scripts(project_dir, text, c, errors, warns):
         for name, sid in re.findall(r'<TreeObject id="\d+">\s*<name>(\w+)</name>(?:(?!<TreeObject).)*?'
                                     r'<specificObject class="Script" id="(\d+)">', text[folder[0]:folder[1]], re.S):
             if sid not in refs:
-                errors.append(f'{c["name"]}/{name}: script not in the controller scripts list')
+                warns.append(f'{c["name"]}/{name}: script not in the controller scripts list (Object Manager adds it '
+                             'when it opens the project)')
 
 
 CALL_RE = re.compile(r'(\w+)->(\w+)(?:->(\w+))?\s*(\()?')

@@ -1,1 +1,256 @@
-{"note": "fixture without project keys"}
+{
+ "label": "fixture without project key",
+ "clus": [
+  {
+   "name": "CLU221000001",
+   "nameOnCLU": "CLU221000001",
+   "hardwareType": "19",
+   "firmwareVersion": "00000203",
+   "embeddedFeatures": [
+    {
+     "index": 0,
+     "name": "Uptime",
+     "accessType": "READ"
+    },
+    {
+     "index": 9,
+     "name": "LocalTime",
+     "accessType": "READ"
+    },
+    {
+     "index": 12,
+     "name": "Hour",
+     "accessType": "READ"
+    }
+   ],
+   "methods": [
+    {
+     "index": 0,
+     "name": "AddToLog",
+     "callType": "EXECUTE"
+    },
+    {
+     "index": 2,
+     "name": "SetDateTime",
+     "callType": "EXECUTE"
+    }
+   ],
+   "definedFeatures": [
+    {
+     "name": "tempLiving"
+    }
+   ],
+   "events": [
+    {
+     "index": 0,
+     "name": "OnInit"
+    }
+   ],
+   "modules": [
+    {
+     "name": "lamp_kitchen",
+     "nameOnCLU": "DOU1234",
+     "type": "DOUT",
+     "embeddedFeatures": [
+      {
+       "index": 0,
+       "name": "Value",
+       "accessType": "ALL"
+      },
+      {
+       "index": 1,
+       "name": "Load",
+       "accessType": "READ"
+      }
+     ],
+     "methods": [
+      {
+       "index": 0,
+       "name": "SetValue",
+       "callType": "SET"
+      },
+      {
+       "index": 0,
+       "name": "Switch",
+       "callType": "EXECUTE"
+      },
+      {
+       "index": 1,
+       "name": "SwitchOn",
+       "callType": "EXECUTE"
+      },
+      {
+       "index": 2,
+       "name": "SwitchOff",
+       "callType": "EXECUTE"
+      }
+     ],
+     "events": [
+      {
+       "index": 0,
+       "name": "OnValueChange"
+      },
+      {
+       "index": 1,
+       "name": "OnSwitchOn"
+      },
+      {
+       "index": 2,
+       "name": "OnSwitchOff"
+      }
+     ]
+    },
+    {
+     "name": "dim_hall",
+     "nameOnCLU": "DIM1000",
+     "type": "DIMM",
+     "embeddedFeatures": [
+      {
+       "index": 0,
+       "name": "Value",
+       "accessType": "ALL"
+      },
+      {
+       "index": 3,
+       "name": "MaxValue",
+       "accessType": "ALL"
+      }
+     ],
+     "methods": [
+      {
+       "index": 0,
+       "name": "SetValue",
+       "callType": "SET"
+      },
+      {
+       "index": 0,
+       "name": "HoldValue",
+       "callType": "EXECUTE"
+      },
+      {
+       "index": 1,
+       "name": "Switch",
+       "callType": "EXECUTE"
+      },
+      {
+       "index": 2,
+       "name": "SwitchOn",
+       "callType": "EXECUTE"
+      },
+      {
+       "index": 3,
+       "name": "SwitchOff",
+       "callType": "EXECUTE"
+      }
+     ],
+     "events": [
+      {
+       "index": 0,
+       "name": "OnValueChange"
+      }
+     ]
+    }
+   ],
+   "peripheries": [
+    {
+     "name": "win_hall",
+     "nameOnCLU": "PRE1000",
+     "typeName": "PresenceSensor",
+     "embeddedFeatures": [
+      {
+       "index": 0,
+       "name": "Timeout",
+       "accessType": "ALL"
+      }
+     ],
+     "methods": [],
+     "events": [
+      {
+       "index": 0,
+       "name": "OnPresenceDetected"
+      }
+     ]
+    },
+    {
+     "name": "thermo_living",
+     "nameOnCLU": "THE1000",
+     "typeName": "Thermostat",
+     "embeddedFeatures": [
+      {
+       "index": 0,
+       "name": "Source",
+       "accessType": "ALL"
+      },
+      {
+       "index": 3,
+       "name": "PointValue",
+       "accessType": "ALL"
+      }
+     ],
+     "methods": [],
+     "events": []
+    }
+   ]
+  },
+  {
+   "name": "Gate1",
+   "nameOnCLU": "CLU521000001",
+   "hardwareType": "18",
+   "firmwareVersion": "00000578",
+   "embeddedFeatures": [
+    {
+     "index": 0,
+     "name": "Uptime",
+     "accessType": "READ"
+    }
+   ],
+   "methods": [
+    {
+     "index": 2,
+     "name": "SetDateTime",
+     "callType": "EXECUTE"
+    }
+   ],
+   "definedFeatures": [],
+   "events": [
+    {
+     "index": 1,
+     "name": "OnInit"
+    }
+   ],
+   "modules": [],
+   "peripheries": [
+    {
+     "name": "listener_in",
+     "nameOnCLU": "HTT1000",
+     "typeName": "HttpListener",
+     "embeddedFeatures": [
+      {
+       "index": 5,
+       "name": "RequestBody",
+       "accessType": "READ"
+      },
+      {
+       "index": 9,
+       "name": "StatusCode",
+       "accessType": "ALL"
+      }
+     ],
+     "methods": [
+      {
+       "index": 0,
+       "name": "SendResponse",
+       "callType": "EXECUTE"
+      }
+     ],
+     "events": [
+      {
+       "index": 0,
+       "name": "OnRequest"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

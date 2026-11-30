@@ -78,6 +78,7 @@
                         <persist>false</persist>
                       </DefinedFeature>
                     </definedFeaturesList>
+                    <firmwareVersion>00000203</firmwareVersion>
                     <firmwareType>00000003</firmwareType>
                     <hardwareType>00000013</hardwareType>
                     <scripts id="25">
@@ -202,6 +203,7 @@
                     <ipAddress>192.0.2.11</ipAddress>
                     <nameOnCLU>CLU521000001</nameOnCLU>
                     <definedFeaturesList id="44"/>
+                    <firmwareVersion>00000578</firmwareVersion>
                     <firmwareType>00000003</firmwareType>
                     <hardwareType>00000012</hardwareType>
                     <scripts id="45">

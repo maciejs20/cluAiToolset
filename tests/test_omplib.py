@@ -83,6 +83,19 @@ class AddScriptTest(unittest.TestCase):
         with self.assertRaisesRegex(omplib.OmpError, 'already used'):
             omplib.add_script(self.p, 'CLU221000001', 'lamp_kitchen', self.src)
 
+    def test_parameter_rules(self):
+        with self.assertRaisesRegex(omplib.OmpError, 'parameter x given twice'):
+            omplib.add_script(self.p, 'CLU221000001', 'p1', self.src, [{'name': 'x'}, {'name': 'x'}])
+        for bad in ('tempLiving', 'Hour'):
+            with self.assertRaisesRegex(omplib.OmpError, f'parameter {bad} has the name of a feature', msg=bad):
+                omplib.add_script(self.p, 'CLU221000001', 'p2', self.src, [{'name': bad}])
+        omplib.add_script(self.p, 'CLU221000001', 'p3', self.src, [{'name': 'x'}, {'name': 'X'}, {'name': 'hour'}])
+
+    def test_script_name_of_builtin_feature_or_method_is_refused(self):
+        for bad in ('localTime', 'setdatetime'):
+            with self.assertRaisesRegex(omplib.OmpError, 'feature or method name of CLU221000001', msg=bad):
+                omplib.add_script(self.p, 'CLU221000001', bad, self.src)
+
     def test_refuses_unknown_parameter_type(self):
         with self.assertRaisesRegex(omplib.OmpError, 'parameter type BOOLEAN'):
             omplib.add_script(self.p, 'CLU221000001', 'x1', self.src, [{'name': 'b', 'type': 'BOOLEAN'}])
@@ -105,11 +118,65 @@ class AddFeatureTest(unittest.TestCase):
         s = omplib.summarize(self.p)['controllers']['Gate1']['features']
         self.assertEqual(s, [['lastText', 'STRING', '', 'false']])
 
-    def test_refuses_boolean_and_duplicates(self):
+    def test_refuses_unknown_type_and_duplicates(self):
         with self.assertRaisesRegex(omplib.OmpError, 'not supported'):
-            omplib.add_feature(self.p, 'Gate1', 'flag', 'BOOLEAN', 'false')
+            omplib.add_feature(self.p, 'Gate1', 'flag', 'TABLE', '')
         with self.assertRaisesRegex(omplib.OmpError, 'already used on CLU221000001'):
             omplib.add_feature(self.p, 'CLU221000001', 'TempLiving')
+
+    def test_boolean_and_other_types(self):
+        omplib.add_feature(self.p, 'Gate1', 'flag', 'BOOLEAN', 'false')
+        omplib.add_feature(self.p, 'Gate1', 'blob', 'OTHER', 'x')
+        self.assertEqual(omplib.summarize(self.p)['controllers']['Gate1']['features'],
+                         [['blob', 'OTHER', 'x', 'false'], ['flag', 'BOOLEAN', 'false', 'false']])
+
+    def test_initial_values_follow_om_rules(self):
+        for ftype, value in (('NUMBER', ''), ('NUMBER', '1e3'), ('NUMBER', ' 1'), ('NUMBER', '-'), ('NUMBER', '1..2'),
+                             ('BOOLEAN', 'True'), ('BOOLEAN', '1')):
+            with self.assertRaisesRegex(omplib.OmpError, 'initial value', msg=(ftype, value)):
+                omplib.add_feature(self.p, 'CLU221000001', 'f1', ftype, value)
+        for i, value in enumerate(('0', '-1.5', '21.', '.5')):
+            omplib.add_feature(self.p, 'CLU221000001', f'n{i}', 'NUMBER', value)
+
+    def test_persistent_string_limit(self):
+        omplib.add_feature(self.p, 'CLU221000001', 'atLimit', 'STRING', 'x' * 1000, persist=True)
+        omplib.add_feature(self.p, 'CLU221000001', 'longPlain', 'STRING', 'x' * 1001)
+        with self.assertRaisesRegex(omplib.OmpError, 'at most 1000 characters'):
+            omplib.add_feature(self.p, 'CLU221000001', 'tooLong', 'STRING', 'x' * 1001, persist=True)
+
+    def test_persist_refused_for_other_type(self):
+        with self.assertRaisesRegex(omplib.OmpError, 'does not persist features of type OTHER'):
+            omplib.add_feature(self.p, 'CLU221000001', 'blob', 'OTHER', 'x', persist=True)
+
+    def test_persist_only_on_clu_zwave_with_interface_1ff(self):
+        with self.assertRaisesRegex(omplib.OmpError, 'Gate1 has no persistent features'):
+            omplib.add_feature(self.p, 'Gate1', 'kept', 'NUMBER', '0', persist=True)
+        text = fixture.read_exact(Path(self.p, 'system.xml'))
+        fixture.write_exact(Path(self.p, 'system.xml'), text.replace('00000203', '000001fe'))
+        with self.assertRaisesRegex(omplib.OmpError, 'CLU221000001 has no persistent features'):
+            omplib.add_feature(self.p, 'CLU221000001', 'kept', 'NUMBER', '0', persist=True)
+        fixture.write_exact(Path(self.p, 'system.xml'), text.replace('00000203', '000001ff'))
+        omplib.add_feature(self.p, 'CLU221000001', 'kept', 'NUMBER', '0', persist=True)
+
+    def test_persistence_supported(self):
+        for hw, fw, want in (('00000013', '000001ff', True), ('00000013', '00000203', True),
+                             ('00000013', '000001f6', False), ('00000012', '00000578', False),
+                             ('00000023', '0000044c', False), ('00000013', '', False)):
+            self.assertEqual(omplib.persistence_supported({'hw_type': hw, 'fw': fw}), want, (hw, fw))
+
+    def test_feature_name_length_limit(self):
+        omplib.add_feature(self.p, 'CLU221000001', 'a' * 100)
+        with self.assertRaisesRegex(omplib.OmpError, 'longer than 100'):
+            omplib.add_feature(self.p, 'CLU221000001', 'b' * 101)
+
+    def test_feature_name_of_builtin_feature_or_parameter_is_refused(self):
+        with self.assertRaisesRegex(omplib.OmpError, 'already used on CLU221000001'):
+            omplib.add_feature(self.p, 'CLU221000001', 'localtime')
+        src = os.path.join(self.p, 'scripts', 'Gate1', 'restIn.lua')
+        omplib.add_script(self.p, 'CLU221000001', 'withArg', src, [{'name': 'room', 'type': 'STRING'}])
+        with self.assertRaisesRegex(omplib.OmpError, 'already used on CLU221000001'):
+            omplib.add_feature(self.p, 'CLU221000001', 'Room')
+        omplib.add_feature(self.p, 'Gate1', 'room')
 
     def test_same_feature_name_on_another_controller_is_allowed(self):
         omplib.add_feature(self.p, 'Gate1', 'tempLiving', 'NUMBER', '0')
@@ -289,7 +356,14 @@ class CheckProjectTest(unittest.TestCase):
         errors, _ = omplib.check_project(self.p)
         self.assertIn('reference to missing XStream id 999', errors)
         self.assertIn('duplicate XStream id 40', errors)
-        self.assertIn('Gate1/restIn: script not in the controller scripts list', errors)
+        self.assertNotIn('Gate1/restIn: script not in the controller scripts list', ' '.join(errors))
+
+    def test_script_missing_from_scripts_list_is_warning(self):
+        self.edit('<Script reference="38"/>', '')
+        errors, warns = omplib.check_project(self.p)
+        self.assertEqual(errors, [])
+        self.assertIn('Gate1/restIn: script not in the controller scripts list (Object Manager adds it when it opens '
+                      'the project)', warns)
 
     def test_builtin_method_is_warning_and_foreign_script_is_error(self):
         with open(os.path.join(self.p, 'scripts', 'CLU221000001', 'onInit.lua'), 'a', encoding='utf-8') as f:
