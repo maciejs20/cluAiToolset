@@ -18,8 +18,9 @@ class BuildTest(unittest.TestCase):
         self.base = fixture.make_omp(fixture.FIXTURE, os.path.join(self.tmp, 'projekt-1.0.0.omp'))
         src = Path(self.tmp, 'src')
         src.mkdir()
-        Path(src, 'onInit.lua').write_text('-- onInit\nlocal PROJECT_VERSION = "1.1.0"\nlogInfo("start")\n')
-        Path(src, 'calc.lua').write_text('-- calc\nCLU221000001->tempHall = 20\n')
+        Path(src, 'onInit.lua').write_text('-- onInit\nlocal PROJECT_VERSION = "1.1.0"\nlogInfo("start")\n',
+                                           encoding='utf-8')
+        Path(src, 'calc.lua').write_text('-- calc\nCLU221000001->tempHall = 20\n', encoding='utf-8')
         self.manifest = {
             'base': 'projekt-1.0.0.omp', 'output': 'projekt-1.1.0.omp', 'version': '1.1.0',
             'features': [{'controller': 'CLU221000001', 'name': 'tempHall', 'type': 'NUMBER', 'default': '0'}],
@@ -33,7 +34,7 @@ class BuildTest(unittest.TestCase):
     def run_build(self, *extra):
         """Writes the manifest, runs the build, returns (exit code, printed text)."""
         path = os.path.join(self.tmp, 'manifest.json')
-        Path(path).write_text(json.dumps(self.manifest))
+        Path(path).write_text(json.dumps(self.manifest), encoding='utf-8')
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = omp.main(['omp.py', 'build', path] + list(extra or ['--no-transpile']))
@@ -59,8 +60,9 @@ class BuildTest(unittest.TestCase):
     def test_build_sets_send_flag_of_touched_controllers_only(self):
         work = os.path.join(self.tmp, 'flags')
         omplib.unpack(self.base, work)
-        text = Path(work, 'system.xml').read_text()
-        Path(work, 'system.xml').write_text(text.replace('<isDirty>true</isDirty>', '<isDirty>false</isDirty>'))
+        text = fixture.read_exact(Path(work, 'system.xml'))
+        fixture.write_exact(Path(work, 'system.xml'),
+                            text.replace('<isDirty>true</isDirty>', '<isDirty>false</isDirty>'))
         os.remove(self.base)
         fixture.make_omp(work, self.base)
         self.manifest['features'] = []
@@ -129,7 +131,7 @@ class BuildTest(unittest.TestCase):
         self.assertEqual((code, 'must end with -<version>.omp' in text), (2, True), text)
 
     def test_version_constant_must_match(self):
-        Path(self.tmp, 'src', 'onInit.lua').write_text('local PROJECT_VERSION = "1.0.9"\n')
+        Path(self.tmp, 'src', 'onInit.lua').write_text('local PROJECT_VERSION = "1.0.9"\n', encoding='utf-8')
         code, text = self.run_build()
         self.assertEqual((code, 'PROJECT_VERSION is not "1.1.0"' in text), (2, True), text)
         self.assertFalse(os.path.exists(os.path.join(self.tmp, 'projekt-1.1.0.omp')))
@@ -140,7 +142,7 @@ class BuildTest(unittest.TestCase):
         def sloppy(project_dir, obj, prop, old, new):
             real(project_dir, obj, prop, old, new)
             path = Path(project_dir, 'system.xml')
-            text = path.read_text(encoding='utf-8', newline='')
+            text = fixture.read_exact(path)
             omplib.write_model(project_dir, text.replace('192.0.2.10', '192.0.2.99'), [(0, 1, 0, 1)])
 
         omplib.set_property = sloppy
@@ -162,7 +164,7 @@ class BuildTest(unittest.TestCase):
         self.assertEqual((code, '0 matches' in text), (2, True), text)
 
     def test_check_errors_stop_build(self):
-        Path(self.tmp, 'src', 'calc.lua').write_text('-- calc\nCLU221000001->ghost->SwitchOn(0)\n')
+        Path(self.tmp, 'src', 'calc.lua').write_text('-- calc\nCLU221000001->ghost->SwitchOn(0)\n', encoding='utf-8')
         code, text = self.run_build()
         self.assertEqual(code, 1, text)
         self.assertIn('unknown object CLU221000001->ghost', text)
