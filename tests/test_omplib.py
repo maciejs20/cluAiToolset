@@ -139,6 +139,47 @@ class SetPropertyTest(unittest.TestCase):
             omplib.set_property(self.p, 'lamp_kitchen', 'Source', 'CLU221000001->tempLiving->Value', 'Z')
 
 
+class EditSpanTest(unittest.TestCase):
+    OLD = 'a\nb\nc\nd\n'
+
+    def test_change_inside_edit_passes(self):
+        omplib.check_edit_spans(self.OLD, 'a\nB\nc\nd\n', [(2, 3, 2, 3)])
+
+    def test_change_outside_edit_fails_and_names_the_line(self):
+        with self.assertRaisesRegex(omplib.OmpError, r"outside the parts it reports \(2 changed lines\): \['d', 'D'\]"):
+            omplib.check_edit_spans(self.OLD, 'a\nB\nc\nD\n', [(2, 3, 2, 3)])
+
+    def test_insertion_must_be_covered_completely(self):
+        omplib.check_edit_spans(self.OLD, 'a\nb\nx\ny\nc\nd\n', [(4, 4, 4, 8)])
+        with self.assertRaises(omplib.OmpError):
+            omplib.check_edit_spans(self.OLD, 'a\nb\nx\ny\nc\nd\n', [(4, 4, 4, 6)])
+
+    def test_deletion_must_be_reported(self):
+        omplib.check_edit_spans(self.OLD, 'a\nc\nd\n', [(2, 4, 2, 2)])
+        with self.assertRaises(omplib.OmpError):
+            omplib.check_edit_spans(self.OLD, 'a\nc\nd\n', [(0, 1, 0, 1)])
+
+    def test_edits_in_two_places(self):
+        omplib.check_edit_spans(self.OLD, 'A\nb\nc\nD\n', [(0, 1, 0, 1), (6, 7, 6, 7)])
+
+    def test_write_model_refuses_unreported_change_and_keeps_file(self):
+        p = fixture.project_copy(fixture.tempdir(self))
+        text = omplib.read_model(p)
+        with self.assertRaisesRegex(omplib.OmpError, '192.0.2.77'):
+            omplib.write_model(p, text.replace('192.0.2.10', '192.0.2.77'), [(0, 1, 0, 1)])
+        self.assertEqual(omplib.read_model(p), text)
+
+    def test_every_edit_function_passes_its_own_check(self):
+        p = fixture.project_copy(fixture.tempdir(self))
+        src = os.path.join(p, 'new.lua')
+        Path(src).write_text('-- n\n', encoding='utf-8')
+        omplib.add_feature(p, 'Gate1', 'featX')
+        omplib.add_script(p, 'Gate1', 'scrX', src, [{'name': 'p1'}])
+        omplib.mark_dirty(p, 'Gate1')
+        omplib.set_event_commands(p, 'lamp_kitchen', 'OnSwitchOn', [])
+        self.assertEqual(omplib.check_project(p, lint=False)[0], [])
+
+
 class SendFlagTest(unittest.TestCase):
     def setUp(self):
         self.p = fixture.project_copy(fixture.tempdir(self))
@@ -167,7 +208,8 @@ class EventCommandsTest(unittest.TestCase):
         self.p = fixture.project_copy(fixture.tempdir(self))
 
     def test_replace_existing_commands(self):
-        omplib.set_event_commands(self.p, 'lamp_kitchen', 'OnSwitchOn', ['CLU221000001->onInit()', 'CLU221000001->onInit()'])
+        two = ['CLU221000001->onInit()', 'CLU221000001->onInit()']
+        omplib.set_event_commands(self.p, 'lamp_kitchen', 'OnSwitchOn', two)
         ev = omplib.summarize(self.p)['events']
         self.assertEqual(ev, {'lamp_kitchen.OnSwitchOn': ['CLU221000001->onInit()', 'CLU221000001->onInit()']})
         self.assertEqual(omplib.check_project(self.p), ([], []))

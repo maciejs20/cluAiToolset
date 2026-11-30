@@ -134,6 +134,23 @@ class BuildTest(unittest.TestCase):
         self.assertEqual((code, 'PROJECT_VERSION is not "1.1.0"' in text), (2, True), text)
         self.assertFalse(os.path.exists(os.path.join(self.tmp, 'projekt-1.1.0.omp')))
 
+    def test_edit_touching_other_lines_stops_build(self):
+        real = omplib.set_property
+
+        def sloppy(project_dir, obj, prop, old, new):
+            real(project_dir, obj, prop, old, new)
+            path = Path(project_dir, 'system.xml')
+            text = path.read_text(encoding='utf-8', newline='')
+            omplib.write_model(project_dir, text.replace('192.0.2.10', '192.0.2.99'), [(0, 1, 0, 1)])
+
+        omplib.set_property = sloppy
+        self.addCleanup(setattr, omplib, 'set_property', real)
+        code, text = self.run_build()
+        self.assertEqual(code, 2, text)
+        self.assertIn('outside the parts it reports', text)
+        self.assertIn('192.0.2.99', text)
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, 'projekt-1.1.0.omp')))
+
     def test_changed_script_must_exist(self):
         self.manifest['scripts'][0]['new'] = False
         code, text = self.run_build()

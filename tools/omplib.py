@@ -7,9 +7,15 @@ Only the edits this module implements are supported: add a script, add a user fe
 replace the commands of one object event, set a controller's send flag.
 Everything else (new modules, objects, events) is done by the operator in Object Manager.
 
-Public functions: unpack, read_model, controllers, add_script, add_feature, set_property, set_event_commands,
-mark_dirty, is_dirty, object_controller, check_project, pack, summarize, diff_summaries. Errors are raised as OmpError with an English message.
+Every edit reports the character ranges it changed and write_model refuses a system.xml that differs from the file on
+disk (line by line) anywhere else.
+
+Public functions: unpack, pack, read_model, write_model, element_span, controllers, controller, next_ids,
+script_names, add_script, add_feature, set_property, set_event_commands, mark_dirty, is_dirty, object_controller,
+check_project, check_edit_spans, summarize, diff_summaries. Errors are raised as OmpError with an English message.
 """
+import collections
+import difflib
 import os
 import re
 from pathlib import Path
@@ -144,12 +150,48 @@ def _has_bom(project_dir):
         return f.read(3) == BOM
 
 
-def write_model(project_dir, text):
-    """Writes system.xml after checking that it still parses."""
+def _outside(text, ranges):
+    """text with the (start, end) ranges cut out, in range order (ranges sorted, not overlapping)."""
+    parts, pos = [], 0
+    for start, end in ranges:
+        parts.append(text[pos:start])
+        pos = end
+    parts.append(text[pos:])
+    return ''.join(parts)
+
+
+def check_edit_spans(old, new, edits):
+    """Fails unless old and new are identical outside the edits. An edit is (old_start, old_end, new_start,
+    new_end): the character range of old that was replaced and the range of new that replaced it (an insertion has
+    old_start == old_end). The error lists the changed lines outside the edits (line difference, difflib)."""
+    edits = sorted(edits)
+    before = _outside(old, [(e[0], e[1]) for e in edits])
+    after = _outside(new, [(e[2], e[3]) for e in edits])
+    if before == after:
+        return
+    diff = [d[1:].strip()[:100] for d in difflib.unified_diff(before.splitlines(), after.splitlines(), lineterm='', n=0)
+            if d[:1] in '+-' and d[:3] not in ('+++', '---')]
+    raise OmpError(f'edit changed system.xml outside the parts it reports ({len(diff)} changed lines): {diff[:6]}')
+
+
+def _compose_edits(first, second):
+    """Edits of two successive text changes (second is in the coordinates of the text after first) as one list in
+    (original text, final text) coordinates."""
+    d1 = (first[3] - first[2]) - (first[1] - first[0])
+    d2 = (second[3] - second[2]) - (second[1] - second[0])
+    if second[0] >= first[3]:
+        return [first, (second[0] - d1, second[1] - d1, second[2], second[3])]
+    return [(first[0], first[1], first[2] + d2, first[3] + d2), second]
+
+
+def write_model(project_dir, text, edits):
+    """Writes system.xml after checking that it still parses and that it differs from the file on disk only inside
+    edits, the (old_start, old_end, new_start, new_end) ranges the calling edit replaced (see check_edit_spans)."""
     try:
         ET.fromstring(text)
     except ET.ParseError as e:
         raise OmpError(f'edit produced invalid XML: {e}')
+    check_edit_spans(read_model(project_dir), text, edits)
     if '\r\n' in text:
         text = re.sub(r'(?<!\r)\n', '\r\n', text)
     encoding = 'utf-8-sig' if _has_bom(project_dir) else 'utf-8'
@@ -288,14 +330,15 @@ def _name_taken(project_dir, text, name):
 
 def _insert_child(text, span, xml, tag):
     """Inserts xml as the last child of the element described by span (from _own_child_span); expands a
-    self-closing element. Returns the new text."""
+    self-closing element. Returns (new text, edit) with edit as in check_edit_spans."""
     open_start, open_end, close = span
     if close is None:
         opened = text[open_start:open_end - 2] + '>'
         indent = _indent_of(text, open_start)
-        return text[:open_start] + opened + '\n' + xml + indent + '</' + tag + '>' + text[open_end:]
+        block = opened + '\n' + xml + indent + '</' + tag + '>'
+        return text[:open_start] + block + text[open_end:], (open_start, open_end, open_start, open_start + len(block))
     line_start = text.rfind('\n', 0, close) + 1
-    return text[:line_start] + xml + text[line_start:]
+    return text[:line_start] + xml + text[line_start:], (line_start, line_start, line_start, line_start + len(xml))
 
 
 def _indent_of(text, pos):
@@ -362,14 +405,14 @@ def add_script(project_dir, clu_name, name, source_path, params=None, vd_templat
     close = None
     if not child.group(1):
         close = element_span(text, open_start, 'children') - len('</children>')
-    text = _insert_child(text, (open_start, open_end, close), node, 'children')
+    text, node_edit = _insert_child(text, (open_start, open_end, close), node, 'children')
     c = controller(text, clu_name)
     slist = _own_child_span(text, c['start'], c['end'], 'scripts')
     if slist is None:
         raise OmpError(f'{clu_name} has no scripts list in its definition')
     ref = _indent_of(text, slist[0]) + f'  <Script reference="{xid + 2}"/>\n'
-    text = _insert_child(text, slist, ref, 'scripts')
-    write_model(project_dir, text)
+    text, ref_edit = _insert_child(text, slist, ref, 'scripts')
+    write_model(project_dir, text, _compose_edits(node_edit, ref_edit))
     _copy_script_files(project_dir, clu_name, name, source_path, vd_template)
     return oid
 
@@ -417,7 +460,8 @@ def add_feature(project_dir, clu_name, name, ftype='NUMBER', default='0', persis
            f'{i}  <visible>true</visible>\n{i}  <type id="{xid + 1}">\n{i}    <paramType>{ftype}</paramType>\n'
            f'{i}  </type>\n{i}  <defaultValue>{d}</defaultValue>\n{i}  <currentValue>{d}</currentValue>\n'
            f'{i}  <persist>{"true" if persist else "false"}</persist>\n{i}</DefinedFeature>\n')
-    write_model(project_dir, _insert_child(text, span, xml, 'definedFeaturesList'))
+    new_text, changed = _insert_child(text, span, xml, 'definedFeaturesList')
+    write_model(project_dir, new_text, [changed])
 
 
 def xml_value(value):
@@ -433,8 +477,9 @@ def set_property(project_dir, obj, prop, old, new):
     if len(hits) != 1:
         raise OmpError(f'{obj}.{prop} with value {old!r}: {len(hits)} matches, expected 1')
     a, b = hits[0]
-    text = text[:a] + '<initValue>' + xml_value(new) + '</initValue>' + text[b:]
-    write_model(project_dir, text)
+    value = '<initValue>' + xml_value(new) + '</initValue>'
+    text = text[:a] + value + text[b:]
+    write_model(project_dir, text, [(a, b, a, a + len(value))])
     if len(_property_hits(text, obj, prop, new)) != 1:
         raise OmpError(f'{obj}.{prop}: new value not found after the edit')
 
@@ -508,8 +553,8 @@ def _check_xstream(text, errors):
         seen.add(i)
     for r in sorted(set(re.findall(r'reference="(\d+)"', text)) - seen, key=int):
         errors.append(f'reference to missing XStream id {r}')
-    oids = re.findall(r'<id>(\d+)</id>', text)
-    for o in sorted({o for o in oids if oids.count(o) > 1}, key=int):
+    counts = collections.Counter(re.findall(r'<id>(\d+)</id>', text))
+    for o in sorted((o for o, n in counts.items() if n > 1), key=int):
         errors.append(f'duplicate object id {o}')
 
 
@@ -637,7 +682,8 @@ def _all_event_commands(text):
         ev = _own_child_span(text, m.start(), end, 'events')
         if ev is None or ev[2] is None:
             continue
-        for name in re.findall(r'<Event id="\d+">\s*<name>(\w+)</name>', text[ev[1]:element_span(text, ev[0], 'events')]):
+        events = text[ev[1]:element_span(text, ev[0], 'events')]
+        for name in re.findall(r'<Event id="\d+">\s*<name>(\w+)</name>', events):
             cmds = event_commands(text, m, name)
             if cmds:
                 out[m.group(2) + '.' + name] = cmds
@@ -746,7 +792,7 @@ def mark_dirty(project_dir, clu_name):
     text = read_model(project_dir)
     a, b, value = _dirty_flag(text, clu_name)
     if value != 'true':
-        write_model(project_dir, text[:a] + 'true' + text[b:])
+        write_model(project_dir, text[:a] + 'true' + text[b:], [(a, b, a, a + 4)])
 
 
 def object_controller(project_dir, obj):
@@ -827,10 +873,13 @@ def set_event_commands(project_dir, obj, event, commands):
         body = ''.join(f'{indent}  <string>{xml_value(c)}</string>\n' for c in commands)
         new = opening + ('\n' + body + indent + '</commands>' if commands else '</commands>')
         text = text[:sc_start] + new + text[sc_end:]
+        edits = [(sc_start, sc_end, sc_start, sc_start + len(new))]
     else:
         indent = _indent_of(text, close_start)
         body = ''.join(f'{indent}  <string>{xml_value(c)}</string>\n' for c in commands)
-        text = text[:open_end] + ('\n' + body + indent if commands else '') + text[close_start:]
-    write_model(project_dir, text)
+        block = '\n' + body + indent if commands else ''
+        text = text[:open_end] + block + text[close_start:]
+        edits = [(open_end, close_start, open_end, open_end + len(block))]
+    write_model(project_dir, text, edits)
     if event_commands(read_model(project_dir), _object_heads(read_model(project_dir), obj)[0], event) != commands:
         raise OmpError(f'{obj}.{event}: commands not as requested after the edit')
