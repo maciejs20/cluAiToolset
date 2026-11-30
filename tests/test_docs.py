@@ -149,6 +149,41 @@ class RequiredKnowledgeTest(unittest.TestCase):
         self.assertEqual(len(ids), len(set(ids)))
 
 
+LABELS = ('confirmed on device', 'confirmed in snapshot', 'from OM code', 'design decision', 'unconfirmed')
+LABEL_LIKE = [r'\((?:confirmed|observed|tested(?! with))[^)]*\)',
+              r'\b(?:confirmed|observed) (?:in(?! snapshot)|by)\b', r'\bgenerator behaviour\b', r'\bobserved\b']
+
+
+def label_violations(text):
+    """Label-like phrases of `text` that are not one of the LABELS; the 'confirmed in snapshot' prefix is allowed."""
+    bad = []
+    for rx in LABEL_LIKE:
+        for m in re.finditer(rx, text):
+            phrase = m.group(0).lstrip('(')
+            if not any(phrase.startswith(label) for label in LABELS):
+                bad.append(m.group(0))
+    return bad
+
+
+class TrustLabelTest(unittest.TestCase):
+    def test_label_like_phrases_use_the_allowed_labels(self):
+        bad = []
+        for path in doc_files():
+            for n, line in enumerate(path.read_text(encoding='utf-8').split('\n'), 1):
+                bad.extend(f'{path.name}:{n}: {v}' for v in label_violations(line))
+        self.assertEqual(bad, [])
+
+    def test_detector_rejects_non_standard_labels(self):
+        for text in ('(confirmed in operation)', '(observed)', '(tested)', 'confirmed by the operator',
+                     'generator behaviour', 'observed in production'):
+            self.assertTrue(label_violations(text), text)
+
+    def test_detector_accepts_allowed_labels(self):
+        for text in ('(confirmed on device)', '(confirmed in snapshot)', '(from OM code, confirmed on device)',
+                     '(confirmed on device, 2026-11-30)', 'confirmed in snapshot'):
+            self.assertEqual(label_violations(text), [], text)
+
+
 class ForbiddenContentTest(unittest.TestCase):
     def test_no_forbidden_content(self):
         hits = []

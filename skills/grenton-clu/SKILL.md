@@ -34,8 +34,10 @@ symlinks) or from the environment variable `CLUAI_HOME`. Documentation: `<toolse
 When the user asks to prepare a folder, or the toolset is not found:
 
 1. If the toolset is missing, clone the repository the user named into a stable place (for example
-   `~/cluAiToolset`) and link or copy `skills/grenton-clu` into the user's Claude skills directory
-   (`~/.claude/skills/`, on Windows `%USERPROFILE%\.claude\skills\`).
+   `~/cluAiToolset`) and run `python3 -I <toolset>/tools/setup.py` (on Windows `py -3`). It installs the skill copy
+   in `~/.claude/skills/grenton-clu` (on Windows `%USERPROFILE%\.claude\skills\grenton-clu`) with the toolset path
+   written in and checks Java and Lua; `--check` only checks. The README tells Claude the same, because the user's
+   first prompt arrives before this skill exists.
 2. Check and, with permission, install: Python 3.10+, Java 11+, Lua 5.3 (`python3 -I <toolset>/tools/luatools.py`
    reports it; macOS `brew install lua@5.3`, Windows `winget`/LuaBinaries, Linux the package manager or
    `luatools.py --fetch`).
@@ -70,8 +72,8 @@ Read `<toolset>/docs/07-workflow.md` (the process), `03-oml-generator.md`, `04-w
    `clu.await` on Gates for ordered calls). Never build Lua text from external data.
 6. Never print or commit the project key (`keyBytes`, `ivBytes`), certificates or console credentials. Never send a
    command that changes a controller; connecting to a controller's log stream needs the user's permission.
-7. Every statement you make about controller behaviour carries its trust label (confirmed on device, generator
-   behaviour, design decision, unconfirmed). Do not invent rules; say when something is not known.
+7. Every statement you make about controller behaviour carries its trust label (confirmed on device, confirmed in snapshot,
+   from OM code, design decision, unconfirmed). Do not invent rules; say when something is not known.
 8. Logic reacts to events; never add a timer that runs a script every few seconds. Delays are checked at the next
    event or in an existing slow group (`04-writing-scripts.md`, events before polling).
 9. Record the user's decisions with their date in the house folder (`backlog.md` or the change README).

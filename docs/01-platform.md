@@ -3,14 +3,15 @@
 This page describes the run-time platform: which controllers exist, how they start, what Lua they offer, how
 objects, features, methods and events work, and what the limits are. Read it before writing the first script.
 
-Every statement carries one trust label. Use the same labels in code comments and reports:
+Every statement carries one trust label; there are exactly these five. Use the same labels in code comments and reports:
 
 | Label | Meaning |
 |---|---|
 | confirmed on device | Tested on a main CLU (firmware 5.15) or on the named Gate, with the result recorded. |
-| generator behaviour | How Object Manager (OM) 1.13.1 turns the project into Lua; describes OM, not the firmware. |
+| confirmed in snapshot | Read from a real project or diagnostic pack of an installation (for example a feature index in `system-gm.json`). |
+| from OM code | How Object Manager (OM) 1.13.1 behaves (generator, device interface files, documentation); describes OM, not the firmware. |
 | design decision | A way of working this toolset prescribes because it is proven safe. |
-| unconfirmed | Observed internal behaviour of the firmware that no device test has confirmed yet. Do not rely on it in production code without a test. |
+| unconfirmed | A hypothesis that no device test has confirmed yet. Do not rely on it in production code without a test. |
 
 Never promote an unconfirmed statement because a function name exists in `_G`. A device test result always wins.
 
@@ -31,7 +32,7 @@ technical name is what the generated code uses.
 
 ## What runs on the controller
 
-OM generates three files per controller and sends them to the controller's volume `a:` (generator behaviour):
+OM generates three files per controller and sends them to the controller's volume `a:` (from OM code):
 
 | File | Content |
 |---|---|
@@ -45,7 +46,7 @@ Load order consequences (confirmed on device):
   but a helper you call during load must not touch technical objects: they do not exist yet.
 - Anything that needs the full object model (dynamic registrations, scans of `_G`) runs from the project's start-up
   script, which OM calls at the end of `OnInit`.
-- `OnInit` first sets the initial values of user features, then calls the start-up script (generator behaviour).
+- `OnInit` first sets the initial values of user features, then calls the start-up script (from OM code).
 - Sending a configuration restarts the controller. All Lua state (globals, dynamic registrations, runtime flags) is
   lost; persistent features are restored (below).
 
@@ -75,7 +76,7 @@ Gate:
 - The library names report the type `metafunc` instead of `table`. Used successfully in production Gate scripts:
   `tostring`, `tonumber`, `type`, `pairs`, `#`, `pcall`, `rawget`/`rawset`, `json.decode` (under `pcall`),
   `string.format`, `string.match`, `string.sub`, `string.len`, `table.insert`, `math.floor`, `math.abs`
-  (confirmed in operation). Test anything else on the Gate before relying on it.
+  (confirmed on device). Test anything else on the Gate before relying on it.
 - `collectgarbage("count")` about 130 KB on a Gate HTTP, about 54 KB on a Gate Alarm (memory in use).
 
 ## Objects, features, methods, events
@@ -99,7 +100,7 @@ Features, methods and events are addressed by index in the generated code:
 - `obj:get(i)` reads feature `i`; `obj:set(i, v)` writes feature `i`; `obj:execute(i, ...)` calls method `i`.
 - Feature indexes and method indexes are two separate numberings that overlap. On a thermostat `set(4, 22)` sets the
   holiday temperature while `execute(4, 2, 30)` starts heat-up. Mixing them gives a valid call with a different
-  effect, without any error (generator behaviour, confirmed on device for several classes).
+  effect, without any error (from OM code, confirmed on device for several classes).
 - `get` with an index the class does not have returns `nil` without an error (confirmed on device).
 - The class of an object cannot be inferred from its feature values or from the name prefix alone (the `ZWA` prefix
   covers relays, LEDs, thermostats, sensors and configuration objects).
@@ -115,7 +116,7 @@ Never call `OBJECT:new` on a running system: it creates real firmware objects bo
 ## Events
 
 - Not every feature change raises an event; the class decides (confirmed on device). Writing a user feature raises
-  no event (generator behaviour).
+  no event (from OM code).
 - An event can arrive twice with the same value (confirmed on device). Handlers must be idempotent.
 - Handlers run later, not inside the change: the firmware queues one command per registered handler and runs the
   handler as a coroutine (the asynchrony is visible in logs; details unconfirmed). The order of log lines does not
@@ -130,7 +131,7 @@ Never call `OBJECT:new` on a running system: it creates real firmware objects bo
   the pool is full, events are lost without a log entry. There is no way to remove a handler. Keep handlers short
   and register each handler once.
 - Object indexes passed to `get`, `set`, `execute` and `add_event` are taken modulo 256 (unconfirmed); an index the
-  class does not have returns `nil` (confirmed for `get`).
+  class does not have returns `nil` (confirmed on device for `get`).
 
 ## Timers and time
 
@@ -141,7 +142,7 @@ Never call `OBJECT:new` on a running system: it creates real firmware objects bo
 - Timers start about 100 ms after `SYSTEM.Init`, right before `OnInit` runs (unconfirmed).
 - Time features on the main CLU: `Date`, `Time`, `Day`, `Month`, `Year`, `DayOfWeek` (0 = Sunday, 6 = Saturday),
   `Hour`, `Minute`, `LocalTime` (seconds, local time), `Uptime` (seconds since start). `UnixTime` and `ResetReason`
-  exist on Gates, not on the main CLU (confirmed in the device interfaces). A Gate has no `Hour`, `Minute`, `Day` or
+  exist on Gates, not on the main CLU (from OM code). A Gate has no `Hour`, `Minute`, `Day` or
   `DayOfWeek`.
 - `LocalTime` follows the local clock: it jumps at a daylight-saving change and when NTP corrects the clock after a
   start. Code that compares stored time stamps must accept a negative or very large difference.
@@ -149,16 +150,16 @@ Never call `OBJECT:new` on a running system: it creates real firmware objects bo
 ## Persistence
 
 - A user feature with "persist" set survives a restart on the main CLU: OM registers it with the storage object
-  `STO99999` (`STO99999:execute(4, "<feature>")` in `om.lua`, generator behaviour). The stored value is restored when
+  `STO99999` (`STO99999:execute(4, "<feature>")` in `om.lua`, from OM code). The stored value is restored when
   `om.lua` loads, before `OnInit`; values are copied to storage about once a second (unconfirmed). A feature whose
   value is `nil` at registration is not stored (unconfirmed): give persistent features a default value.
-- Gates have no storage object: "persist" has no effect on a Gate feature (generator behaviour).
+- Gates have no storage object: "persist" has no effect on a Gate feature (from OM code).
 - Plain Lua globals (`rawset(_G, ...)`) are runtime-only and lost at restart.
 - Calendars (rule and state), thermostat set points and flags and event scheduler rules are kept by the firmware in
   its own settings store and written about every 15 s (unconfirmed); thermostat holiday mode stayed on across
-  restarts (observed). Presence and timer state start fresh after a restart (unconfirmed).
+  restarts (confirmed on device). Presence and timer state start fresh after a restart (unconfirmed).
 - `OnInit` writes the initial values from the project into every configured object feature at each start
-  (generator behaviour), including the log level.
+  (from OM code), including the log level.
 - Never persist runtime flags, run-time addresses, locks or registration markers.
 
 ## Logging
@@ -168,7 +169,7 @@ Never call `OBJECT:new` on a running system: it creates real firmware objects bo
 - The controller's `TelnetLogLevel` feature (0 off, 1 errors, 2 + warnings, 3 + info, 4 + debug) decides which lines
   are sent; it is set from the project at every start. How to read the log: [09-diagnostics.md](09-diagnostics.md).
 - Log lines written during the first seconds after a start are often missing in collected logs because the reader
-  is not connected yet (observed in production). Repeat important start-up information in a script that runs about
+  is not connected yet (confirmed on device). Repeat important start-up information in a script that runs about
   a minute later.
 
 ## Remote calls between controllers
@@ -187,6 +188,6 @@ At run time:
   fails at run time on the receiver gets no answer at all, so the caller also sees `error` after the timeout
   (unconfirmed). Calls that only set or execute can report `error` although they ran (unconfirmed).
 - Several remote calls in a row are not guaranteed to run in that order. On a Gate wrap order-dependent calls in
-  `clu.await(...)` (confirmed in operation).
+  `clu.await(...)` (confirmed on device).
 - The receiver handles one incoming call per loop pass and answers `error` when its coroutine pool is full
   (unconfirmed). Every call costs a compile on the receiver: send only changes.

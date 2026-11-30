@@ -149,14 +149,24 @@ Rules that follow:
   after the receiver restarts (detect it, for example, by a user feature without persist that is 0 after a start).
 
 ```lua
--- on Gate_HTTP: hand a validated number to the main CLU through the Gate feature paramNumber (NUMBER)
-local level = tonumber(body["level"])
+-- on Gate_HTTP, started by the OnRequest event of the HTTP listener object "listener": hand a validated number
+-- from the request to the main CLU through the Gate feature paramNumber (NUMBER) and answer on every path
+local body = Gate_HTTP->listener->RequestBody
+local level = nil
+if type(body) == "table" then
+  level = tonumber(body["level"])
+end
 if level == nil then
-  sendResponse(400, {error = "level missing"})
+  Gate_HTTP->listener->StatusCode = 400
+  Gate_HTTP->listener->ResponseBody = "level missing"
+  Gate_HTTP->listener->SendResponse()
   return
 end
 Gate_HTTP->paramNumber = level
 clu.await(CLU221000001->dim_hall->SetValue(Gate_HTTP->paramNumber))
+Gate_HTTP->listener->StatusCode = 200
+Gate_HTTP->listener->ResponseBody = "ok"
+Gate_HTTP->listener->SendResponse()
 ```
 
 ## HTTP listener scripts (Gate)
@@ -187,7 +197,7 @@ example one handler on many lights. It works (confirmed on device) under these r
   object, while `tostring(sender) == tostring(DIM9980)` (confirmed on device). Build the map
   `tostring(object) -> descriptor` in the current runtime; never store the strings; never call methods on `sender`.
 - Never read the value from `event_args`; call `descriptor.object:get(0)` under `pcall`.
-- Event index 0 is `OnValueChange` for DIMM, LEDRGB, LED_CHANNEL and DOUT (confirmed); check `system-gm.json` for
+- Event index 0 is `OnValueChange` for DIMM, LEDRGB, LED_CHANNEL and DOUT (confirmed on device); check `system-gm.json` for
   any other class.
 - Opt-in lists for relays (DOUT) and every critical class (fans, gates, pumps, power): never attach to all relays
   found in `_G`. Lights may be detected by name pattern with an exclusion list.

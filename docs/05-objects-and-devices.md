@@ -27,14 +27,14 @@ Confirmed behaviour of the object classes used most often. Indexes here are conf
   (a DOUT takes one argument, no fade).
 - `SwitchOn(timeMs, fadeMs)`: the first argument is milliseconds. `SwitchOn(14400)` is 14.4 s, four hours is
   `14400000`, `SwitchOn(0)` means without time limit. `SwitchOff(timeMs)` on a DOUT switches off for that time and
-  then back on; `SwitchOn(timeMs)` switches on for that time and then off.
+  then back on; `SwitchOn(timeMs)` switches on for that time and then off (confirmed on device).
 - `SetMaxValue` is a `set` on a feature (MaxValue), not an `execute`.
 - `get(15)` returns a value only on an LEDRGB parent; a channel or dimmer returns `nil`. This distinguishes an RGBW
   parent from its channels at run time.
 - Drive single-colour strips through the RGBW channel objects (`RGBW1_LED_CHANNEL_01` renamed to its purpose), not
   through the parent's colour methods; only real RGB lamps use the parent object.
 
-### LED brightness sequence (design decision, tested)
+### LED brightness sequence (design decision, 2026-11-30)
 
 For a level above zero on an LED channel the only sequence that gave the right brightness:
 
@@ -60,7 +60,7 @@ clu.await(CLU221000001->led_living->SetMaxValue(255))
 
 A digital input typically raises `OnChange`, `OnSwitchOn`, `OnSwitchOff`, `OnShortPress`, `OnLongPress`, `OnClick`,
 `OnHold`. One physical press can raise several of them close together (for example `OnClick` and `OnHold` within the
-same second, observed). When one button both toggles a light (`OnClick`) and does something else on hold, the hold
+same second, confirmed on device). When one button both toggles a light (`OnClick`) and does something else on hold, the hold
 handler can see the light's old state, because the switch-off raised by the click is processed after the hold
 handler. A short "blink" computed from the current state is then invisible. If it matters, delay the second action
 with a countdown Timer.
@@ -69,7 +69,7 @@ with a countdown Timer.
 
 Features: `Timeout` (s), `State`, `PresenceDetected`, `TimeFromLastPresence`, `DetectionDelay` (s), `Locked`, `Mode`.
 Methods: `Start`, `Stop`, `DetectPresence`, `UndetectPresence`, `SwitchLocked`, `SetLocked`, `SetTimeout` (s),
-`SetDetectionDelay` (s), `SetMode`. Limit: 64 per controller.
+`SetDetectionDelay` (s), `SetMode`. Limit: 64 per controller (from OM code).
 
 - Mode 0 (impulse): `DetectPresence` holds `PresenceDetected` for `Timeout`.
 - Mode 1 (state): presence holds until `UndetectPresence`, then `Timeout` runs.
@@ -101,7 +101,7 @@ set 7, `SetMode` set 8, `SetData` set 9, `SetMin` set 10, `SetMax` set 11. `Mode
   and set that feature as `Source` (`CLU221000001->tempLiving->Value`). The feature's default is what the thermostat
   sees after a restart until the first calculation; keep the first calculation early.
 - Thermostat state (mode, holiday mode) survives restarts. A holiday mode started by a window presence stays on after
-  a restart even when the window is closed, because the presence starts at 0 (observed). Two safe patterns: after
+  a restart even when the window is closed, because the presence starts at 0 (confirmed on device). Two safe patterns: after
   start, run `HolidayModeStop` and `AutoModeStart` for every thermostat whose window presence is 0; and in a nightly
   reset, stop holiday mode on all thermostats, set mode 2, then start holiday mode again for every thermostat whose
   window presence is 1 (the presence will not raise a new `OnSwitchOn`).
@@ -111,7 +111,7 @@ set 7, `SetMode` set 8, `SetData` set 9, `SetMin` set 10, `SetMax` set 11. `Mode
 ## Timer, Calendar (virtual objects)
 
 - Timer: `Start`, `Stop`, `SetTime(ms)`; `Mode` 0 countdown (one event), interval mode repeats; event `OnTimer`.
-  Limit 64 per controller.
+  Limit 64 per controller (from OM code).
 - Calendar: `Start`, `Stop`, rule in cron-like form set in OM; event `OnCalendar`.
 - Start timers and calendars in `onInit`.
 

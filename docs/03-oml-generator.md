@@ -2,7 +2,7 @@
 
 Scripts in Object Manager (OM) are Lua 5.3 with an extra notation, OML: `Controller->object->Method()`. The
 controller never sees OML. When the configuration is sent, OM translates every script into plain Lua that calls
-objects by technical name and numeric index. Everything on this page is generator behaviour of OM 1.13.1, checked
+objects by technical name and numeric index. Everything on this page is from OM code (OM 1.13.1 behaviour), checked
 with the real generator, unless marked otherwise.
 
 ## How a script is translated

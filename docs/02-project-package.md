@@ -42,7 +42,7 @@ before you build: building on an older package silently drops their change.
 - `isDirty` on a controller's tree node is the send flag: OM offers a controller for sending only when it is
   `true`. A project that OM saved after a send has every flag `false`; a package that changes only script texts and
   leaves the flags off makes OM report "the configuration on all controllers is current" and send nothing
-  (confirmed by the operator, 2026-11-30). Every package must set the flag of each controller it changes.
+  (confirmed on device, 2026-11-30). Every package must set the flag of each controller it changes.
 
 Text edits must keep everything else byte for byte. Never re-serialise the file with a generic XML library: element
 order, whitespace and references matter to OM.

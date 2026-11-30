@@ -4,7 +4,7 @@ How to find out what a controller really does: logs, diagnostic packs, a diagnos
 
 ## Logs
 
-A controller sends its log as a plain text stream on TCP port 23 (confirmed in operation; no login).
+A controller sends its log as a plain text stream on TCP port 23 (confirmed on device; no login).
 
 1. Logging level: the controller feature `TelnetLogLevel` (main CLU feature 31, Gate feature 23): 0 off, 1 errors,
    2 errors and warnings, 3 also info, 4 also debug. Lines `[CLU] ...` (for example "Telnet session started") are
@@ -30,7 +30,7 @@ Reading logs:
 
 ## Diagnostic script
 
-Every installation should have a script that logs one line of state every 5 to 15 minutes (called from a timer
+Every installation should have (design decision, 2026-11-30) a script that logs one line of state every 5 to 15 minutes (called from a timer
 group). Fields that proved useful:
 
 | Field | Source | Shows |

@@ -52,7 +52,7 @@ The README of a change lists numbered steps with concrete names and expected val
 
 1. After the send, within 2 minutes: `onInit: start CLU, projekt 2.3.0 z 2026-11-30` and
    `onDelayedStart: ..., projekt 2.3.0 z 2026-11-30`.
-2. Open the living-room window: `thermo_living` shows the holiday value within one beWave message; close it: the
+2. Open the living-room window: `thermo_living` shows the holiday value after the window event; close it: the
    schedule value returns.
 
 Rules for device tests:
