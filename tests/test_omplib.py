@@ -108,8 +108,26 @@ class AddFeatureTest(unittest.TestCase):
     def test_refuses_boolean_and_duplicates(self):
         with self.assertRaisesRegex(omplib.OmpError, 'not supported'):
             omplib.add_feature(self.p, 'Gate1', 'flag', 'BOOLEAN', 'false')
+        with self.assertRaisesRegex(omplib.OmpError, 'already used on CLU221000001'):
+            omplib.add_feature(self.p, 'CLU221000001', 'TempLiving')
+
+    def test_same_feature_name_on_another_controller_is_allowed(self):
+        omplib.add_feature(self.p, 'Gate1', 'tempLiving', 'NUMBER', '0')
+        s = omplib.summarize(self.p)['controllers']
+        self.assertEqual(s['Gate1']['features'], [['tempLiving', 'NUMBER', '0', 'false']])
+        self.assertEqual(s['CLU221000001']['features'], [['tempLiving', 'NUMBER', '0', 'false']])
+        with self.assertRaisesRegex(omplib.OmpError, 'already used on Gate1'):
+            omplib.add_feature(self.p, 'Gate1', 'templiving')
+
+    def test_feature_name_of_object_or_script_elsewhere_is_refused(self):
+        for ctrl, bad in (('Gate1', 'lamp_kitchen'), ('Gate1', 'thermo_living'), ('CLU221000001', 'listener_in'),
+                          ('CLU221000001', 'restIn')):
+            with self.assertRaisesRegex(omplib.OmpError, 'already used', msg=bad):
+                omplib.add_feature(self.p, ctrl, bad)
+
+    def test_script_name_of_a_feature_on_another_controller_is_refused(self):
         with self.assertRaisesRegex(omplib.OmpError, 'already used'):
-            omplib.add_feature(self.p, 'Gate1', 'tempLiving')
+            omplib.add_script(self.p, 'Gate1', 'tempLiving', os.path.join(self.p, 'scripts', 'Gate1', 'restIn.lua'))
 
 
 class SetPropertyTest(unittest.TestCase):
@@ -290,7 +308,18 @@ class CheckProjectTest(unittest.TestCase):
     def test_lint_errors_are_project_errors(self):
         _append(os.path.join(self.p, 'scripts', 'CLU221000001', 'onInit.lua'), '-- see A->b\n')
         errors, _ = omplib.check_project(self.p)
-        self.assertEqual(errors, ['CLU221000001/onInit.lua:5: "->" in a comment: the generator may treat it as OML'])
+        self.assertEqual(errors, ['CLU221000001/onInit.lua:5: "->" in a comment: Object Manager translates it and '
+                                  'refuses the configuration when it is not a valid OML path'])
+
+    def test_event_with_more_than_four_commands_is_warning(self):
+        omplib.set_event_commands(self.p, 'lamp_kitchen', 'OnSwitchOn', ['CLU221000001->onInit()'] * 4)
+        self.assertEqual(omplib.check_project(self.p), ([], []))
+        self.edit('<string>CLU221000001-&gt;onInit()</string>',
+                  '<string>CLU221000001-&gt;onInit()</string>\n<string>CLU221000001-&gt;onInit()</string>')
+        errors, warns = omplib.check_project(self.p)
+        self.assertEqual(errors, [])
+        self.assertEqual(warns, ['lamp_kitchen.OnSwitchOn: 5 commands, the Object Manager editor allows 4; move the '
+                                 'commands into a script'])
 
 
 class PackDiffTest(unittest.TestCase):

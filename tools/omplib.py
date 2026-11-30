@@ -30,8 +30,9 @@ MAIN_HW_TYPES = {'00000013'}         # hardwareType of the main CLU (Z-Wave) con
 FEATURE_TYPES = {'NUMBER', 'STRING'}  # user feature types this tool writes (the ones seen in real projects)
 PARAM_TYPES = {'NUMBER', 'STRING'}    # script parameter types this tool writes
 NAME_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
-# Names Object Manager refuses (its reserved-word list, compared without regard to case) plus names the generated
-# code uses as globals; a user feature or script with such a name would overwrite them.
+# Names on Object Manager's reserved-word list (compared without regard to case; OM refuses them as object names, and
+# the toolset forbids them in scripts too: design decision, op. 2026-11-30) plus globals of the generated code and of
+# the firmware run time (tool decision): a user feature or script with such a name would overwrite them.
 OM_RESERVED = {
     'and', 'break', 'do', 'else', 'elseif', 'end', 'false', 'for', 'function', 'if', 'in', 'local', 'nil', 'not', 'or',
     'repeat', 'return', 'then', 'true', 'until', 'while', '_g', '_version', 'arg', 'assert', 'collectgarbage',
@@ -311,11 +312,28 @@ def _check_name(name, what):
         raise OmpError(f'{what} name {name!r} is reserved')
 
 
-def _name_taken(project_dir, text, name):
+def _without_foreign_features(text, clu_name):
+    """text with the user feature lists of every controller other than clu_name blanked (same length)."""
+    spans = []
+    for c in controllers(text):
+        span = _own_child_span(text, c['start'], c['end'], 'definedFeaturesList')
+        if c['name'] != clu_name and span and span[2] is not None:
+            spans.append((span[1], span[2]))
+    for start, end in sorted(spans, reverse=True):
+        text = text[:start] + ' ' * (end - start) + text[end:]
+    return text
+
+
+def _name_taken(project_dir, text, name, feature_of=None):
     """True when the name, compared without regard to case, is already used by a tree object, script, feature,
     technical name (nameOnCLU, including controller serial names) or a script file of any controller (a second file
-    differing only in case would overwrite the first on Windows and macOS)."""
+    differing only in case would overwrite the first on Windows and macOS). With feature_of (a controller name) the
+    name is for a new user feature of that controller: user features of other controllers do not count, because OM
+    allows the same feature name on different controllers, each a separate Lua state (confirmed in snapshot,
+    op. 2026-11-30)."""
     low = name.lower()
+    if feature_of is not None:
+        text = _without_foreign_features(text, feature_of)
     used = re.findall(r'<name>([^<]+)</name>', text) + re.findall(r'<nameOnCLU>([^<]+)</nameOnCLU>', text)
     if any(u.lower() == low for u in used):
         return True
@@ -447,9 +465,10 @@ def add_feature(project_dir, clu_name, name, ftype='NUMBER', default='0', persis
     if ftype not in FEATURE_TYPES:
         raise OmpError(f'feature type {ftype} not supported here (use {sorted(FEATURE_TYPES)}, others in OM)')
     text = read_model(project_dir)
-    if _name_taken(project_dir, text, name):
-        raise OmpError(f'name {name} already used in the project (names are compared without regard to case)')
     c = controller(text, clu_name)
+    if _name_taken(project_dir, text, name, feature_of=clu_name):
+        raise OmpError(f'name {name} already used on {clu_name} or in the project (names are compared without regard '
+                       'to case)')
     span = _own_child_span(text, c['start'], c['end'], 'definedFeaturesList')
     if span is None:
         raise OmpError(f'{clu_name} has no definedFeaturesList')
@@ -520,7 +539,8 @@ def check_project(project_dir, lint=True, strict=None):
 
     Checks: XML parses; XStream ids unique and every reference resolves; OM object ids unique; every script node is
     in its controller's scripts list and has scripts/<CLU>/<name>.lua (and .lua.vd); every script file has a node;
-    event commands and scripts call only existing scripts and objects of known controllers; oml_lint on sources.
+    event commands and scripts call only existing scripts and objects of known controllers; an event with more than
+    MAX_EVENT_COMMANDS commands is a warning (move them into a script); oml_lint on sources.
     strict: set of (controller, script) whose lint errors are errors; lint errors of other scripts are reported as
     warnings (existing scripts the change does not touch must not block a build). None: every lint error is an error.
     """
@@ -538,6 +558,10 @@ def check_project(project_dir, lint=True, strict=None):
         _check_controller_scripts(project_dir, text, c, errors, warns)
         per_ctrl[c['name']] = set(script_names(text, c['name']))
     _check_calls(text, project_dir, ctrls, per_ctrl, names, errors, warns)
+    for event, cmds in sorted(_all_event_commands(text).items()):
+        if len(cmds) > MAX_EVENT_COMMANDS:
+            warns.append(f'{event}: {len(cmds)} commands, the Object Manager editor allows {MAX_EVENT_COMMANDS}; move '
+                         'the commands into a script')
     if lint:
         _lint_sources(project_dir, ctrls, errors, warns, strict)
     return errors, warns
@@ -812,7 +836,9 @@ def object_controller(project_dir, obj):
 
 # ---------------------------------------------------------------- event commands
 
-MAX_EVENT_COMMANDS = 4   # the OM event editor allows 4 commands per event (generator behaviour, OM 1.13.1)
+# The OM 1.13.1 event editor allows 4 commands per event (1 from a Visual Builder component; from OM code); the
+# generator has no limit and a project can hold more. The toolset writes at most 4 (op. 2026-11-30).
+MAX_EVENT_COMMANDS = 4
 
 
 def _object_head_re(name):

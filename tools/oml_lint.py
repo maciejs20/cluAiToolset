@@ -1,7 +1,8 @@
 """oml_lint: static checks of Object Manager script sources (Lua with OML lines) before generation.
 
-Catches the mistakes that make Object Manager refuse the configuration, that produce Lua the generator does not
-check, or that break the controller at run time.
+Catches the mistakes that make Object Manager refuse the configuration (it refuses the send when a line cannot be
+translated), that produce Lua the generator does not check, or that break the controller at run time; warns about
+style rules and run-time risks.
 Usage: python3 -I oml_lint.py [--gate] <file.lua> ...   (--gate: the file runs on a Gate controller)
 Exit code 1 when any ERROR is found. Library use: lint_text(text, gate=False) -> list of (level, line, message).
 """
@@ -19,13 +20,13 @@ LUA_KEYWORDS = {'and', 'break', 'do', 'else', 'elseif', 'end', 'false', 'for', '
                 'not', 'or', 'repeat', 'return', 'then', 'true', 'until', 'while', 'goto'}
 OML_ASSIGN_RE = re.compile(r'\w+->\w+(?:->\w+%?)?\s*([+\-*/]?)=(?!=)')
 GATE_UNCONFIRMED_LIBS = ('string.', 'table.', 'math.', 'coroutine.', 'utf8.')
-# library functions confirmed in operation on a Gate HTTP (docs/06-clu-vs-gate.md)
-GATE_CONFIRMED = ('string.format', 'string.match', 'string.sub', 'string.len', 'table.insert', 'math.floor',
-                  'math.abs')
+# library functions confirmed on device on a Gate HTTP (docs/06-clu-vs-gate.md)
+GATE_CONFIRMED = ('string.format', 'string.sub', 'table.insert', 'table.concat')
+# OM's reserved list stays forbidden in scripts although the generator copies such names unchanged
+RESERVED_REASON = 'on the Object Manager reserved list: forbidden in scripts (design decision, op. 2026-11-30)'
 FORBIDDEN = [
     (re.compile(r'\b(os|io|debug|bit32)\.'), 'library not available on the controller (os, io, debug, bit32)'),
-    (re.compile(r'\brequire\b'), 'require is not available in user scripts'),
-    (re.compile(r'\b(load|loadstring|dofile|loadfile)\s*\('), 'dynamic code loading is forbidden'),
+    (re.compile(r'\brequire\b'), 'require is not used in user scripts: there are no own modules on the controller'),
     (re.compile(r'\bwhile\s+true\s+do\b'), 'own endless loop starves the controller; use Timer objects'),
     (re.compile(r'\bOBJECT\.equal\b'), 'OBJECT.equal is broken (always true); compare technical objects with =='),
     (re.compile(r'\blua_timer_'), 'internal timer functions are not an API; use Timer objects'),
@@ -38,6 +39,8 @@ WARNINGS = [
     (re.compile(r'\bfunction\s*\('), 'anonymous function; use a named function'),
     (re.compile(r'^\s*if\b.*\bthen\b\s*\S.*\bend\s*$'), 'one-line if; write a full block'),
     (re.compile(r'\bprint\s*\('), 'print is not the controller log; use logInfo'),
+    (re.compile(r'\b(load|loadstring|dofile|loadfile)\s*\('), 'loads code at run time; neither the generator nor '
+                                                              'luac checks it'),
 ]
 
 
@@ -129,15 +132,18 @@ def lint_text(text, gate=False):
     in_long = ''
     for n, line in enumerate(text.replace('\r', '').split('\n'), 1):
         code, comment, in_long = split_code_comment(line, in_long)
-        out.extend(_lint_line(n, code, comment, gate))
+        trailing = bool(comment) and line.rstrip().endswith(comment.rstrip())
+        out.extend(_lint_line(n, code, comment if trailing else '', comment, gate))
     return out
 
 
-def _lint_line(n, code, comment, gate):
-    """Checks of one line: OML layout, forbidden constructs, warnings and Gate library use."""
+def _lint_line(n, code, trailing, comment, gate):
+    """Checks of one line: OML layout, forbidden constructs, warnings and Gate library use. `trailing` is the
+    comment that ends the line ('' when none), `comment` every comment text of the line."""
     out = []
     if '->' in comment and not _is_commented_oml(comment):
-        out.append(('ERROR', n, '"->" in a comment: the generator may treat it as OML'))
+        out.append(('ERROR', n, '"->" in a comment: Object Manager translates it and refuses the configuration when '
+                                'it is not a valid OML path'))
     elif '->' in comment:
         out.append(('WARN', n, 'commented-out OML statement: the generator still translates it; delete the line'))
     bare = strip_strings(code)
@@ -147,7 +153,7 @@ def _lint_line(n, code, comment, gate):
         if rx.search(bare):
             out.append(('ERROR', n, msg))
     out.extend(_lint_names(n, bare))
-    out.extend(_lint_oml_assignment(n, bare))
+    out.extend(_lint_oml_assignment(n, bare, trailing))
     out.extend(_lint_two_commands(n, bare))
     for rx, msg in WARNINGS:
         if rx.search(bare):
@@ -162,30 +168,32 @@ def _lint_line(n, code, comment, gate):
 
 
 def _lint_names(n, bare):
-    """ERROR for a function or global assignment that uses a reserved name (case-insensitive). A local variable may
-    shadow a generated-code global inside its own scope (production scripts do, generator output checked); it may
-    not use an OM reserved word."""
+    """ERROR for a local, function or global assignment that uses a name of OM's reserved list (case-insensitive;
+    design decision op. 2026-11-30, the generator itself copies such names unchanged); a function or global named
+    like a generated-code global is an ERROR too. A local variable may shadow a generated-code global inside its own
+    scope (production scripts do, generator output checked)."""
     loc = re.match(r'\s*local\s+([A-Za-z_]\w*)\s*=', bare)
     if loc:
         name = loc.group(1).lower()
         if name in OM_RESERVED and name not in LUA_KEYWORDS:
-            return [('ERROR', n, f'{loc.group(1)} is reserved by Object Manager')]
+            return [('ERROR', n, f'{loc.group(1)} is {RESERVED_REASON}')]
         return []
     m = re.match(r'\s*(?:local\s+function|function)\s+([A-Za-z_]\w*)', bare)
     if m and m.group(1).lower() in RESERVED and m.group(1).lower() not in LUA_KEYWORDS:
-        return [('ERROR', n, f'{m.group(1)} is reserved by Object Manager or the generated code')]
+        return [('ERROR', n, f'{m.group(1)} is {RESERVED_REASON} or a global of the generated code')]
     m = re.match(r'\s*([A-Za-z_]\w*)\s*=(?!=)', bare)
     if m is None or m.group(1).lower() not in RESERVED or m.group(1).lower() in LUA_KEYWORDS:
         return []
     if m.group(1).lower() in OM_RESERVED:
-        return [('ERROR', n, f'{m.group(1)} is reserved by Object Manager')]
+        return [('ERROR', n, f'{m.group(1)} is {RESERVED_REASON}')]
     # the line alone cannot tell a global from an earlier local of the same name
     return [('WARN', n, f'assignment to {m.group(1)}: fine for a local, breaks the generated code as a global')]
 
 
-def _lint_oml_assignment(n, bare):
-    """Assignment to an OML path: it takes the rest of the line (ERROR when more code follows); compound operators
-    are copied without parentheses (WARN)."""
+def _lint_oml_assignment(n, bare, trailing):
+    """Assignment to an OML path: it takes the rest of the line (ERROR when more code or a trailing comment follows:
+    the generator puts its closing parenthesis into the comment, a syntax error, or refuses an object feature line);
+    compound operators are copied without parentheses (WARN)."""
     m = OML_ASSIGN_RE.search(bare)
     if m is None:
         return []
@@ -193,6 +201,9 @@ def _lint_oml_assignment(n, bare):
     before, after = bare[:m.start()], bare[m.end():]
     if re.search(r'\b(if|then|do|else)\b', before) or re.search(r';|\bend\b|\belse\b', after):
         out.append(('ERROR', n, 'assignment to an OML path takes the rest of the line: put it alone on its line'))
+    elif trailing:
+        out.append(('ERROR', n, 'comment after an assignment to an OML path: the generated code becomes invalid; '
+                                'put the comment on its own line'))
     if m.group(1):
         out.append(('WARN', n, f'"{m.group(1)}=" on an OML path is copied without parentheses; write a plain '
                                'assignment'))
@@ -214,8 +225,9 @@ def _closing_paren(text, start):
 
 
 def _lint_two_commands(n, bare):
-    """ERROR when a complete OML statement is followed on the same line by another one (after `;` or only
-    whitespace): the generator translates one OML command per line."""
+    """WARN when a complete OML statement is followed on the same line by another one (after `;` or only
+    whitespace). The generator translates both; one command per line is a style rule that keeps the line readable
+    and the OM round-trip simple."""
     pos = 0
     for m in OML_PATH_RE.finditer(bare):
         if m.start() < pos:
@@ -233,7 +245,8 @@ def _lint_two_commands(n, bare):
         else:
             continue
         if NEXT_COMMAND_RE.match(rest):
-            return [('ERROR', n, 'two OML commands on one line: put each command on its own line')]
+            return [('WARN', n, 'two OML commands on one line: put each command on its own line (style: '
+                                'readability and OM round-trip)')]
     return []
 
 
