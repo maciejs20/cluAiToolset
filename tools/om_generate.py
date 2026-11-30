@@ -62,15 +62,25 @@ def classpath(plugins, work):
 
 
 def find_java(plugins):
-    """java executable: the one bundled with OM (<OM>/jre/bin), else java on PATH; RuntimeError when none."""
+    """java executable: the one bundled with OM (<OM>/jre/bin) when it runs on this system and has the compiler
+    module, else java on PATH; RuntimeError when none."""
     root = os.path.dirname(plugins)
     p = os.path.join(root, 'jre', 'bin', 'java.exe' if os.name == 'nt' else 'java')
-    if os.path.isfile(p) and _runs(p):
+    if os.path.isfile(p) and _runs(p) and has_compiler(p):
         return p
     java = shutil.which('java')
     if java is None:
         raise RuntimeError('java not found: install a JDK 11 or newer')
     return java
+
+
+def has_compiler(java):
+    """True when this java contains the jdk.compiler module (the source launcher and compiler API of the generator)."""
+    try:
+        r = subprocess.run([java, '--list-modules'], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return r.returncode == 0 and 'jdk.compiler' in r.stdout
 
 
 def _runs(java):

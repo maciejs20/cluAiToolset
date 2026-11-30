@@ -90,10 +90,25 @@ class ChecksTest(unittest.TestCase):
     def test_runtime_without_compiler_is_reported(self):
         with mock.patch.object(toolset_setup.shutil, 'which', return_value='/x/java'), \
                 mock.patch.object(toolset_setup.om_generate, '_runs', return_value=True), \
-                mock.patch.object(toolset_setup, 'has_compiler', return_value=False):
+                mock.patch.object(toolset_setup.om_generate, 'has_compiler', return_value=False):
             ok, text = toolset_setup.check_java()
         self.assertFalse(ok)
         self.assertIn('without the compiler', text)
+
+    def test_with_om_home_the_java_of_the_generator_is_checked(self):
+        with mock.patch.object(toolset_setup.om_generate, 'find_om', return_value=('/om/plugins', '/om/conf')), \
+                mock.patch.object(toolset_setup.om_generate, 'find_java', return_value='/om/jre/bin/java') as fj, \
+                mock.patch.object(toolset_setup.om_generate, '_runs', return_value=True), \
+                mock.patch.object(toolset_setup.om_generate, 'has_compiler', return_value=True):
+            ok, text = toolset_setup.check_java('/om')
+        fj.assert_called_once_with('/om/plugins')
+        self.assertEqual((ok, text), (True, '/om/jre/bin/java (used by om_generate.py with this Object Manager)'))
+
+    def test_with_om_home_without_object_manager(self):
+        with mock.patch.object(toolset_setup.om_generate, 'find_om', side_effect=RuntimeError('no plugins below /x')):
+            ok, text = toolset_setup.check_java('/x')
+        self.assertFalse(ok)
+        self.assertIn('Java not found (no plugins below /x)', text)
 
     def test_missing_lua_has_hint(self):
         with mock.patch.object(toolset_setup.luatools, 'find', return_value=None):
@@ -135,6 +150,11 @@ class MainTest(unittest.TestCase):
             code, text = self.main()
         self.assertEqual(code, 1)
         self.assertIn('lua: MISSING Lua 5.3 not found. hint', text)
+
+    def test_om_home_option_reaches_the_java_check(self):
+        with mock.patch.object(toolset_setup, 'check_java', return_value=(True, 'fine')) as cj:
+            self.main('--check', '--om-home', '/om')
+        cj.assert_called_once_with('/om')
 
     def test_unknown_argument_returns_2(self):
         with contextlib.redirect_stdout(io.StringIO()):

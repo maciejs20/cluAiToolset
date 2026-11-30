@@ -78,8 +78,15 @@ class FindJavaTest(unittest.TestCase):
         Path(self.bundled).write_bytes(b'')
 
     def test_bundled_java_preferred_when_it_runs(self):
-        with mock.patch.object(om_generate, '_runs', return_value=True):
+        with mock.patch.object(om_generate, '_runs', return_value=True), \
+                mock.patch.object(om_generate, 'has_compiler', return_value=True):
             self.assertEqual(om_generate.find_java(self.plugins), self.bundled)
+
+    def test_bundled_runtime_without_compiler_is_skipped(self):
+        with mock.patch.object(om_generate, '_runs', return_value=True), \
+                mock.patch.object(om_generate, 'has_compiler', return_value=False), \
+                mock.patch.object(om_generate.shutil, 'which', return_value='/usr/bin/java'):
+            self.assertEqual(om_generate.find_java(self.plugins), '/usr/bin/java')
 
     def test_falls_back_to_path_java_when_bundled_does_not_run(self):
         with mock.patch.object(om_generate, '_runs', return_value=False), \

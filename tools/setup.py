@@ -4,16 +4,17 @@ Installs the skill `skills/grenton-clu` into the Claude skills directory (`~/.cl
 `%USERPROFILE%\\.claude\\skills\\grenton-clu`) as a copy (no symlink, so no administrator rights are needed) and writes
 the absolute path of this toolset into the installed SKILL.md and into `toolset-path.txt` next to it, so the skill
 finds the toolset without CLUAI_HOME. It then checks Python 3.10+, Java (a JDK 11+ with the compiler module) and Lua
-5.3 and prints what is missing with an install hint for the current operating system.
+5.3 and prints what is missing with an install hint for the current operating system. With --om-home (or the
+OM_HOME environment variable) the Java check takes the java that om_generate.py will use for that Object Manager
+(its bundled Java when that runs here and has the compiler, else java on PATH); without it, java on PATH.
 Idempotent: a second run changes nothing when the installed copy is current. `--check` changes nothing and exits 1
 when anything is missing or outdated.
-Usage: python3 -I setup.py [--check] [--skills-dir <dir>]
+Usage: python3 -I setup.py [--check] [--skills-dir <dir>] [--om-home <Object Manager dir>]
 Exit code: 0 when the skill is current and Python, Java and Lua are present, 1 otherwise.
 """
 import os
 from pathlib import Path
 import shutil
-import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -77,24 +78,25 @@ def java_hint():
     return 'Linux: install a JDK 11 or newer with the package manager (for example apt install default-jdk)'
 
 
-def has_compiler(java):
-    """True when this java contains the jdk.compiler module (the source launcher and compiler API of the generator)."""
+def _java_to_check(om_home):
+    """(java path or None, note): the java om_generate.find_java picks for om_home, or java on PATH without it."""
+    if not om_home:
+        return shutil.which('java'), '(on PATH; pass --om-home to check the Java used with Object Manager)'
     try:
-        r = subprocess.run([java, '--list-modules'], capture_output=True, text=True, timeout=30)
-    except (OSError, subprocess.TimeoutExpired):
-        return False
-    return r.returncode == 0 and 'jdk.compiler' in r.stdout
+        plugins, _conf = om_generate.find_om(om_home)
+        return om_generate.find_java(plugins), '(used by om_generate.py with this Object Manager)'
+    except RuntimeError as e:
+        return None, str(e)
 
 
-def check_java():
-    """(ok, text): a runnable `java` on PATH that includes the compiler module. OM's bundled runtime is tried by
-    om_generate.find_java first at generation time."""
-    java = shutil.which('java')
+def check_java(om_home=None):
+    """(ok, text): the java the generator will use (see _java_to_check) runs and includes the compiler module."""
+    java, note = _java_to_check(om_home)
     if java is None or not om_generate._runs(java):
-        return False, 'Java not found. ' + java_hint()
-    if not has_compiler(java):
-        return False, 'Java found but it is a runtime without the compiler (a JDK is needed). ' + java_hint()
-    return True, java
+        return False, f'Java not found ({note}). ' + java_hint()
+    if not om_generate.has_compiler(java):
+        return False, f'Java {java} is a runtime without the compiler (a JDK is needed). ' + java_hint()
+    return True, f'{java} {note}'
 
 
 def check_lua():
@@ -114,12 +116,12 @@ def check_python(version=None):
     return False, f'Python {".".join(str(n) for n in v)} is too old, need {need}+: install it from python.org'
 
 
-def run(root, check_only):
+def run(root, check_only, om_home=None):
     """Installs (unless check_only) and checks; returns (lines, missing_count)."""
     skill = install_skill(root, check_only)
     lines = [f'skill: {skill} ({os.path.join(root, SKILL_NAME)})']
     missing = skill in ('missing', 'outdated')
-    for name, (ok, text) in (('python', check_python()), ('java', check_java()), ('lua', check_lua())):
+    for name, (ok, text) in (('python', check_python()), ('java', check_java(om_home)), ('lua', check_lua())):
         lines.append(f'{name}: {"ok" if ok else "MISSING"} {text}')
         missing = missing or not ok
     return lines, int(missing)
@@ -138,10 +140,15 @@ def main(argv):
         i = args.index('--skills-dir')
         root = args[i + 1]
         del args[i:i + 2]
+    om_home = os.environ.get('OM_HOME')
+    if '--om-home' in args and args.index('--om-home') + 1 < len(args):
+        i = args.index('--om-home')
+        om_home = args[i + 1]
+        del args[i:i + 2]
     if args:
         print(__doc__)
         return 2
-    lines, missing = run(root, check_only)
+    lines, missing = run(root, check_only, om_home)
     print('\n'.join(lines))
     print(f'setup: {"all in place" if not missing else "something is missing or outdated"}')
     return 1 if missing else 0
