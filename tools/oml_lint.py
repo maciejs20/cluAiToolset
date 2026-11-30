@@ -245,6 +245,8 @@ def _is_commented_oml(comment):
 
 def main(argv):
     """CLI: lints every file, prints findings, returns 1 when an ERROR was found."""
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     gate = '--gate' in argv
     files = [a for a in argv[1:] if a != '--gate']
     errors = 0

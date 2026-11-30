@@ -26,8 +26,9 @@ packages) is your job and stays hidden from them.
 
 ## Where the toolset is
 
-This skill lives in `<toolset>/skills/grenton-clu/`. Resolve `<toolset>` from the real path of this file (follow
-symlinks) or from the environment variable `CLUAI_HOME`. Documentation: `<toolset>/docs/`; tools: `<toolset>/tools/`.
+An installed copy of this skill names the toolset path in a line starting "Installed copy:" and in
+`toolset-path.txt` next to it; use that first, then the real path of this file (in the repository it lives in
+`<toolset>/skills/grenton-clu/`), then the environment variable `CLUAI_HOME`. Documentation: `<toolset>/docs/`; tools: `<toolset>/tools/`.
 
 ## Setting up a house folder (first run, or when tools fail)
 
@@ -39,7 +40,8 @@ When the user asks to prepare a folder, or the toolset is not found:
    written in and checks Java and Lua; `--check` only checks. The README tells Claude the same, because the user's
    first prompt arrives before this skill exists.
 2. Check and, with permission, install: Python 3.10+, Java 11+, Lua 5.3 (`python3 -I <toolset>/tools/luatools.py`
-   reports it; macOS `brew install lua@5.3`, Windows `winget`/LuaBinaries, Linux the package manager or
+   reports it; macOS `brew install lua@5.3` (the keg-only paths are found automatically), Windows LuaBinaries 5.3
+   (`lua-5.3.6_Win64_bin.zip`), Linux the package manager or
    `luatools.py --fetch`).
 3. Find the Object Manager installation (search the usual program locations; on macOS the `.app` bundle). Ask the
    user only if it cannot be found. Remember the path for the session (`OM_HOME`).

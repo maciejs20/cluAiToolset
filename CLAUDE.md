@@ -6,8 +6,8 @@ for changing Grenton CLU/Gate configurations. Rules for using the toolset on an 
 
 ## Content rules
 
-- Every statement in `docs/` and the skill is a fact with a trust label (confirmed on device, generator behaviour,
-  design decision, unconfirmed). No invented rules, no unlabelled opinions. A "design decision" needs an operator
+- Every statement in `docs/` and the skill is a fact with a trust label (confirmed on device, confirmed in
+  snapshot, from OM code, design decision, unconfirmed; defined in `docs/01-platform.md`). No invented rules, no unlabelled opinions. A "design decision" needs an operator
   decision with its date.
 - Every behavioural claim carries a trust label; do not claim access to vendor sources. Never copy vendor code;
   write own examples. Facts of a real installation (serials, addresses, names) never enter the repository; the
