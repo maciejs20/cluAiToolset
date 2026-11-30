@@ -1,7 +1,7 @@
 """check: runs every test of the toolset on Linux, macOS and Windows; prints only failures and a summary.
 
-Steps: Python unit tests (tests/), Lua harness example (tests/lua/, needs Lua 5.3), linter over the tool sources'
-own Lua (tools/harness). A step that cannot run is reported as NOT RUN and fails the check.
+Steps: Python unit tests (tests/, run with ResourceWarning as error), Lua harness example (tests/lua/, needs
+Lua 5.3). A step that cannot run is reported as NOT RUN and fails the check.
 The full output goes to work/check.log (created on demand, ignored by git).
 Usage: python3 -I scripts/check.py
 """
@@ -26,11 +26,15 @@ def run(cmd, log, env=None):
 
 def main():
     """Runs the steps; exit code 0 only when every step passed."""
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     os.makedirs(os.path.join(ROOT, 'work'), exist_ok=True)
     log_path = os.path.join(ROOT, 'work', 'check.log')
     results = []
     with open(log_path, 'w', encoding='utf-8') as log:
-        code, last = run([sys.executable, '-I', '-m', 'unittest', 'discover', '-s', 'tests', '-t', '.'], log)
+        tests = [sys.executable, '-I', '-W', 'error::ResourceWarning', '-m', 'unittest', 'discover', '-s', 'tests',
+                 '-t', '.']
+        code, last = run(tests, log)
         results.append(('python unit tests', code, last))
         lua = luatools.find('lua')
         if lua is None:
