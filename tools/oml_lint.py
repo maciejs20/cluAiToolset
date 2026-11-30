@@ -41,15 +41,38 @@ WARNINGS = [
 ]
 
 
+LONG_OPEN_RE = re.compile(r'\[(=*)\[')
+
+
+def _skip_long(line, start, close):
+    """Index just after `close` in `line` searched from `start`, or -1 when the long bracket stays open."""
+    end = line.find(close, start)
+    return -1 if end < 0 else end + len(close)
+
+
+def _open_long(line, i):
+    """(closing delimiter, index after the opening bracket) when a long bracket opens at `i`, else None."""
+    m = LONG_OPEN_RE.match(line, i)
+    return None if m is None else (']' + m.group(1) + ']', m.end())
+
+
 def split_code_comment(line, in_long):
-    """Splits a line into (code, comment, still_in_long_bracket) honouring quotes and --[[ ]] blocks."""
-    if in_long:
-        end = line.find(']]')
-        if end < 0:
-            return '', line, True
-        line = line[end + 2:]
+    """Splits a line into (code, comment, long_state). `long_state` is '' or the open long bracket carried to the
+    next line: 'c' (comment) or 's' (string) followed by its closing delimiter, e.g. 'c]==]'. Quotes, long strings
+    `[[ ]]`, `[==[ ]==]` and long comments `--[[ ]]` are honoured; long string contents are blanked to `""` and long
+    comment contents go to the comment part, so neither is linted as code."""
     code = []
+    comment = ''
     i = 0
+    if in_long:
+        end = _skip_long(line, 0, in_long[1:])
+        if end < 0:
+            return '', line if in_long[0] == 'c' else '', in_long
+        if in_long[0] == 'c':
+            comment = line[:end]
+        else:
+            code.append('""')
+        i = end
     quote = None
     while i < len(line):
         ch = line[i]
@@ -65,14 +88,27 @@ def split_code_comment(line, in_long):
             quote = ch
             code.append(ch)
         elif line.startswith('--', i):
-            rest = line[i:]
-            if rest.startswith('--[[') and ']]' not in rest[4:]:
-                return ''.join(code), rest, True
-            return ''.join(code), rest, False
+            opened = _open_long(line, i + 2)
+            if opened is None:
+                return ''.join(code), comment + line[i:], ''
+            end = _skip_long(line, opened[1], opened[0])
+            if end < 0:
+                return ''.join(code), comment + line[i:], 'c' + opened[0]
+            comment += line[i:end]
+            i = end
+            continue
+        elif ch == '[' and _open_long(line, i):
+            close, after = _open_long(line, i)
+            end = _skip_long(line, after, close)
+            code.append('""')
+            if end < 0:
+                return ''.join(code), comment, 's' + close
+            i = end
+            continue
         else:
             code.append(ch)
         i += 1
-    return ''.join(code), '', False
+    return ''.join(code), comment, ''
 
 
 def strip_strings(code):
@@ -90,7 +126,7 @@ def lint_text(text, gate=False):
         out.append(('WARN', 0, 'CRLF line endings'))
     if text and not text.endswith('\n'):
         out.append(('WARN', 0, 'no final newline'))
-    in_long = False
+    in_long = ''
     for n, line in enumerate(text.replace('\r', '').split('\n'), 1):
         code, comment, in_long = split_code_comment(line, in_long)
         out.extend(_lint_line(n, code, comment, gate))
@@ -112,6 +148,7 @@ def _lint_line(n, code, comment, gate):
             out.append(('ERROR', n, msg))
     out.extend(_lint_names(n, bare))
     out.extend(_lint_oml_assignment(n, bare))
+    out.extend(_lint_two_commands(n, bare))
     for rx, msg in WARNINGS:
         if rx.search(bare):
             out.append(('WARN', n, msg))
@@ -160,6 +197,44 @@ def _lint_oml_assignment(n, bare):
         out.append(('WARN', n, f'"{m.group(1)}=" on an OML path is copied without parentheses; write a plain '
                                'assignment'))
     return out
+
+
+OML_PATH_RE = re.compile(r'[A-Za-z_]\w*->\w+(?:->\w+%?)?')
+NEXT_COMMAND_RE = re.compile(r'[A-Za-z_]\w*->')
+
+
+def _closing_paren(text, start):
+    """Index just after the parenthesis that closes the one opening at `text[start]`, or -1 when unbalanced."""
+    depth = 0
+    for i in range(start, len(text)):
+        depth += (text[i] == '(') - (text[i] == ')')
+        if depth == 0:
+            return i + 1
+    return -1
+
+
+def _lint_two_commands(n, bare):
+    """ERROR when a complete OML statement is followed on the same line by another one (after `;` or only
+    whitespace): the generator translates one OML command per line."""
+    pos = 0
+    for m in OML_PATH_RE.finditer(bare):
+        if m.start() < pos:
+            continue
+        pos = m.end()
+        if bare[pos:].lstrip().startswith('('):
+            pos = _closing_paren(bare, bare.index('(', pos))
+            if pos < 0:
+                return []
+        rest = bare[pos:]
+        if rest.lstrip().startswith(';'):
+            rest = rest.lstrip()[1:].lstrip()
+        elif rest[:1].isspace() or not rest:
+            rest = rest.lstrip()
+        else:
+            continue
+        if NEXT_COMMAND_RE.match(rest):
+            return [('ERROR', n, 'two OML commands on one line: put each command on its own line')]
+    return []
 
 
 def _is_commented_oml(comment):

@@ -77,5 +77,61 @@ class LintRulesTest(unittest.TestCase):
         self.assertEqual(got, [('ERROR', 3, '"->" in a comment: the generator may treat it as OML')])
 
 
+class TwoCommandsTest(unittest.TestCase):
+    def test_two_calls_separated_by_semicolon(self):
+        self.assertRule_error('CLU1->a->On(); CLU1->b->Off()')
+
+    def test_two_calls_separated_by_space(self):
+        self.assertRule_error('CLU1->a->On() CLU1->b->Off()')
+
+    def test_nested_parentheses_do_not_hide_the_second_command(self):
+        self.assertRule_error('CLU1->a->SetValue((1 + 2) * 3) CLU1->b->Off()')
+
+    def test_two_getters_on_one_line(self):
+        self.assertRule_error('local x = CLU1->a->Value CLU1->b->Value')
+
+    def test_single_commands_and_expressions_are_fine(self):
+        for line in ('CLU1->a->On()', 'local x = CLU1->a->Value + CLU1->b->Value', 'f(CLU1->a->Value, CLU1->b->Value)',
+                     'if CLU1->a->Value == 1 and CLU1->b->Value == 2 then', 'CLU1->a->On() -- CLU1->b->Off',
+                     'local s = "CLU1->a->On() CLU1->b->Off()"', 'CLU1->a->On();'):
+            self.assertEqual([f for f in findings(line + '\n') if 'two OML' in f[2]], [], line)
+
+    def assertRule_error(self, line):
+        hits = [f for f in findings(line + '\n') if 'two OML commands' in f[2]]
+        self.assertEqual([h[0] for h in hits], ['ERROR'], line)
+
+
+class LongBracketTest(unittest.TestCase):
+    def test_long_string_content_is_not_linted(self):
+        text = 'local s = [[\nCLU1->a->On() CLU1->b->Off()\nos.time() require "x"\n]]\nlocal y = 1\n'
+        self.assertEqual(findings(text), [])
+
+    def test_long_string_with_level(self):
+        text = 'local s = [==[ ]] CLU1->a->On() CLU1->b->Off()\nrequire "x" ]==]\nlocal y = 1\n'
+        self.assertEqual(findings(text), [])
+
+    def test_code_after_long_string_is_linted(self):
+        text = 'local s = [[abc]] .. os.time()\n'
+        self.assertEqual([f[1] for f in findings(text) if 'library' in f[2]], [1])
+
+    def test_long_comment_multiline_is_not_code(self):
+        text = '--[[\nos.time() while true do\n]]\nlocal y = 1\n'
+        self.assertEqual(findings(text), [])
+
+    def test_long_comment_with_level(self):
+        text = '--[==[\nrequire "x" ]] still comment\n]==]\nrequire "y"\n'
+        self.assertEqual([f[1] for f in findings(text) if 'require' in f[2]], [4])
+
+    def test_arrow_in_long_comment_is_reported(self):
+        text = '--[[\ncopy of A->b\n]]\n'
+        self.assertEqual([f[1] for f in findings(text) if '"->" in a comment' in f[2]], [2])
+
+    def test_one_line_long_comment_then_code(self):
+        self.assertEqual([f[1] for f in findings('--[[ note ]] require "x"\n') if 'require' in f[2]], [1])
+
+    def test_index_brackets_are_not_long_strings(self):
+        self.assertEqual(findings('local v = t[a[1]]\n'), [])
+
+
 if __name__ == '__main__':
     unittest.main()
