@@ -36,9 +36,10 @@ FEATURE_NAME_MAX = 100        # OM refuses longer user feature names (from OM co
 PERSIST_STRING_MAX = 1000     # OM refuses a longer initial value of a persistent STRING feature (from OM code)
 PERSIST_MIN_API = 0x1FF       # OM writes storage code only for hardware type 0x13 from this interface version on
 NUMBER_VALUE_RE = re.compile(r'^[0-9.-]+$')  # characters OM accepts in a NUMBER initial value (from OM code)
-# Names on Object Manager's reserved-word list (compared without regard to case; OM refuses them as object names, and
-# the toolset forbids them in scripts too: design decision, op. 2026-11-30) plus globals of the generated code and of
-# the firmware run time (tool decision): a user feature or script with such a name would overwrite them.
+# Names on Object Manager's reserved-word list (compared without regard to case; OM refuses them for every name it
+# gives, never in script text; the toolset refuses them for names it creates and oml_lint warns about them in script
+# text: design decision, op. 2026-11-30) plus globals of the generated code and of the firmware run time (tool
+# decision): a user feature or script with such a name would overwrite them.
 OM_RESERVED = {
     'and', 'break', 'do', 'else', 'elseif', 'end', 'false', 'for', 'function', 'if', 'in', 'local', 'nil', 'not', 'or',
     'repeat', 'return', 'then', 'true', 'until', 'while', '_g', '_version', 'arg', 'assert', 'collectgarbage',
