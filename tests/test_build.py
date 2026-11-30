@@ -45,6 +45,8 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(code, 0, text)
         self.assertIn('DRAFT package', text)
         out = os.path.join(self.tmp, 'projekt-1.1.0-draft.omp')
+        self.assertEqual(text.strip().split('\n')[-1], 'build: DRAFT ' + out)
+        self.assertNotIn('build: OK', text)
         old, t1 = omp.load_project(self.base)
         new, t2 = omp.load_project(out)
         self.addCleanup(lambda: [__import__('shutil').rmtree(t) for t in (t1, t2)])
@@ -169,6 +171,70 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(code, 1, text)
         self.assertIn('unknown object CLU221000001->ghost', text)
         self.assertFalse(os.path.exists(os.path.join(self.tmp, 'projekt-1.1.0-draft.omp')))
+
+
+    def test_raw_allowed_script_with_wrong_index_stops_build(self):
+        Path(self.tmp, 'src', 'calc.lua').write_text('-- calc\n-- RAW-ALLOWED: op. 2026-11-30 test\n'
+                                                     'DOU1234:execute(3, 0)\n', encoding='utf-8')
+        code, text = self.run_build()
+        self.assertEqual(code, 1, text)
+        self.assertIn('ERROR CLU221000001/calc.lua:3 execute(3): DOU1234 (DOUT) has no execute index 3 in its '
+                      'interface', text)
+        self.assertIn('raw index: scripts=1 resolved=0 dynamic=0 errors=1', text)
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, 'projekt-1.1.0-draft.omp')))
+
+    def test_raw_allowed_script_with_dynamic_object_warns_and_builds(self):
+        Path(self.tmp, 'src', 'calc.lua').write_text('-- calc\n-- RAW-ALLOWED: op. 2026-11-30 test\n'
+                                                     'local function off(o)\n  o:execute(2, 0)\nend\n',
+                                                     encoding='utf-8')
+        code, text = self.run_build()
+        self.assertEqual(code, 0, text)
+        self.assertIn('WARN  CLU221000001/calc.lua:4 execute(2) on a run-time object o', text)
+        self.assertIn('raw index: scripts=1 resolved=0 dynamic=1 errors=0', text)
+
+    def test_raw_command_on_a_package(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = omp.main(['omp.py', 'raw', self.base])
+        self.assertEqual((code, out.getvalue()), (0, 'raw index: scripts=0 resolved=0 dynamic=0 errors=0\n'))
+
+
+class TempCleanupTest(unittest.TestCase):
+    """Commands that unpack packages leave no temporary copy behind, also on input errors."""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = fixture.tempdir(self)
+        self.base = fixture.make_omp(fixture.FIXTURE, os.path.join(self.tmp, 'projekt-1.0.0.omp'))
+        self.root = tempfile.gettempdir()
+
+    def leftovers(self):
+        return {d for d in os.listdir(self.root) if d.startswith('omp_')}
+
+    def run_cmd(self, *args):
+        before = self.leftovers()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = omp.main(['omp.py'] + list(args))
+        return code, out.getvalue(), self.leftovers() - before
+
+    def test_diff_with_missing_second_package(self):
+        code, text, left = self.run_cmd('diff', self.base, os.path.join(self.tmp, 'missing.omp'))
+        self.assertEqual((code, left), (2, set()), text)
+        self.assertIn('no such package or project directory', text)
+
+    def test_diff_with_a_file_that_is_not_a_package(self):
+        bad = Path(self.tmp, 'bad.omp')
+        bad.write_bytes(b'not a zip')
+        code, text, left = self.run_cmd('diff', self.base, str(bad))
+        self.assertEqual((code, left), (2, set()), text)
+        self.assertIn('cannot unpack', text)
+
+    def test_summary_with_a_file_that_is_not_a_package(self):
+        bad = Path(self.tmp, 'bad.omp')
+        bad.write_bytes(b'not a zip')
+        code, text, left = self.run_cmd('summary', str(bad))
+        self.assertEqual((code, left), (2, set()), text)
 
 
 if __name__ == '__main__':

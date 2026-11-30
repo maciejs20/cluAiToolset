@@ -5,9 +5,12 @@ Commands (paths are files or directories; a directory is an unpacked project):
   check <dir>                             static checks; exit 1 on errors
   summary <dir|file.omp>                  JSON model summary (controllers, scripts, features, objects, properties)
   diff <old dir|omp> <new dir|omp>        what was removed, added, changed; exit 1 when anything was removed
+  raw <dir|file.omp>                      check the indexes of RAW-ALLOWED scripts against the module interfaces
+                                          (tools/rawcheck.py); exit 1 on a mismatch
   build <manifest.json> (--om-home DIR | --no-transpile) [--keep-work DIR]
                                           build a new package from a manifest (docs/02-project-package.md); without
                                           --om-home the generator check is skipped and the package is a draft
+                                          (last line "build: DRAFT <file>" instead of "build: OK <file>")
 Usage: python3 -I omp.py <command> ...
 """
 import json
@@ -27,12 +30,19 @@ VERSION_RE = re.compile(r'^\d+\.\d+\.\d+$')
 
 
 def load_project(path):
-    """Unpacked project dir for path; an .omp file is unpacked into a temporary directory (caller cleans up)."""
+    """Unpacked project dir for path; an .omp file is unpacked into a temporary directory (caller cleans up). The
+    temporary directory is removed again when the file cannot be unpacked (missing, not a zip, unsafe paths)."""
     if os.path.isdir(path):
         return path, None
+    if not os.path.isfile(path):
+        raise omplib.OmpError(f'no such package or project directory: {path}')
     tmp = tempfile.mkdtemp(prefix='omp_')
-    d = os.path.join(tmp, 'p')
-    omplib.unpack(path, d)
+    try:
+        d = os.path.join(tmp, 'p')
+        omplib.unpack(path, d)
+    except (omplib.OmpError, OSError, zipfile.BadZipFile) as e:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise omplib.OmpError(f'{path}: cannot unpack: {e}')
     return d, tmp
 
 
@@ -62,20 +72,48 @@ def cmd_summary(args):
 
 
 def cmd_diff(args):
-    """Prints the model difference; returns 1 when something was removed."""
+    """Prints the model difference; returns 1 when something was removed. No temporary copy is left behind, also
+    when the second input cannot be read."""
     old, t1 = load_project(args[0])
-    new, t2 = load_project(args[1])
+    t2 = None
     try:
+        new, t2 = load_project(args[1])
         d = omplib.diff_summaries(omplib.summarize(old), omplib.summarize(new))
     finally:
         for t in (t1, t2):
             if t:
-                shutil.rmtree(t)
+                shutil.rmtree(t, ignore_errors=True)
     for kind in ('removed', 'added', 'changed'):
         for line in d[kind]:
             print(f'{kind.upper():8} {line}')
     print(f'diff: removed={len(d["removed"])} added={len(d["added"])} changed={len(d["changed"])}')
     return 1 if d['removed'] else 0
+
+
+def report_raw(project_dir, verbose=False):
+    """Runs rawcheck on the project and prints its result; returns the number of errors. ERROR and WARN lines are
+    always printed, OK lines only when verbose."""
+    import rawcheck
+    errors, warns, oks = rawcheck.check(project_dir)
+    for e in errors:
+        print('ERROR', e)
+    for w in warns:
+        print('WARN ', w)
+    for o in oks if verbose else []:
+        print('OK   ', o)
+    n = len(rawcheck.raw_allowed_scripts(project_dir))
+    print(f'raw index: scripts={n} resolved={len(oks)} dynamic={len(warns)} errors={len(errors)}')
+    return len(errors)
+
+
+def cmd_raw(args):
+    """Prints the RAW-ALLOWED index check of a project or package; returns 1 on a mismatch."""
+    d, tmp = load_project(args[0])
+    try:
+        return 1 if report_raw(d, verbose=True) else 0
+    finally:
+        if tmp:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 # ---------------------------------------------------------------- build
@@ -257,7 +295,7 @@ def cmd_build(args):
         for e in errors:
             print('ERROR', e)
         print(f'check: errors={len(errors)} warnings={len(warns)}')
-        if errors:
+        if errors or report_raw(work):
             return 1
         if not m.get('version_check'):
             print('WARN no version_check: the controllers will not log the package version')
@@ -282,7 +320,7 @@ def cmd_build(args):
         except omplib.OmpError:
             os.remove(m['output'])
             raise
-        print(f'build: OK {m["output"]}')
+        print(f'build: {"OK" if om_home else "DRAFT"} {m["output"]}')
         return 0
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -320,6 +358,7 @@ COMMANDS = {
     'check': cmd_check,
     'summary': cmd_summary,
     'diff': cmd_diff,
+    'raw': cmd_raw,
     'build': cmd_build,
 }
 

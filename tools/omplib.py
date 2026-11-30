@@ -564,8 +564,8 @@ def add_feature(project_dir, clu_name, name, ftype='NUMBER', default='0', persis
     text = read_model(project_dir)
     c = controller(text, clu_name)
     if persist and not persistence_supported(c):
-        raise OmpError(f'feature {name}: {clu_name} has no persistent features (Object Manager offers "persist" only on '
-                       'a CLU Z-Wave, hardware type 0x13, with interface version 0x1FF or newer)')
+        raise OmpError(f'feature {name}: {clu_name} has no persistent features (Object Manager offers "persist" only '
+                       'on a CLU Z-Wave, hardware type 0x13, with interface version 0x1FF or newer)')
     _check_feature_name(project_dir, text, clu_name, name)
     span = _own_child_span(text, c['start'], c['end'], 'definedFeaturesList')
     if span is None:

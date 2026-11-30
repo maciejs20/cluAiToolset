@@ -26,8 +26,9 @@ OML_ASSIGN_RE = re.compile(r'\w+->\w+(?:->\w+%?)?\s*([+\-*/]?)=(?!=)')
 GATE_UNCONFIRMED_LIBS = ('string.', 'table.', 'math.', 'coroutine.', 'utf8.')
 # library functions confirmed on device on a Gate HTTP (docs/06-clu-vs-gate.md)
 GATE_CONFIRMED = ('string.format', 'string.sub', 'table.insert', 'table.concat')
-RESERVED_REASON = ("is on Object Manager's reserved name list; OM checks that list for the names it gives (controllers, "
-                   'objects, scripts, parameters, user features), not for script text; rename for clarity')
+RESERVED_REASON = ("is on Object Manager's reserved name list; OM checks that list for the names it gives "
+                   '(controllers, objects, scripts, parameters, user features), not for script text; '
+                   'rename for clarity')
 # names of OM's reserved list that are neither Lua globals nor globals of the generated code: harmless in a script
 OM_ONLY = {'this', 'log', 'value', 'mygrenton', 'jit', 'module', 'arg', 'boolean', 'number', 'thread', 'userdata',
            'scripts', 'applications', 'skrypty', 'aplikacje'}
@@ -43,8 +44,8 @@ FORBIDDEN = [
 RAW_CALL_RE = re.compile(r'[\w\])]\s*[:.]\s*(get|set|execute|add_event)\b')
 RAW_VAR_RE = re.compile(r'\b(setVar|getVar)\s*\(')
 RAW_ALLOWED_RE = re.compile(r'^--\s*RAW-ALLOWED:\s*op\.\s*\d{4}-\d{2}-\d{2}\s+\S')
-RAW_ERROR = ('raw generated form {}: write the OML path (CLU->object->Feature); raw forms only on the operator\'s order '
-             'with a header line "-- RAW-ALLOWED: op. YYYY-MM-DD <reason>"')
+RAW_ERROR = ('raw generated form {}: write the OML path (CLU->object->Feature); raw forms only on the operator\'s '
+             'order with a header line "-- RAW-ALLOWED: op. YYYY-MM-DD <reason>"')
 RAW_WARN = 'raw generated form {} (RAW-ALLOWED): omp.py build checks its indexes against the module interfaces'
 ARROW_IN_COMMENT = ('"->" in a comment: Object Manager translates paths in comments and refuses the configuration when '
                     'a name does not exist; write "of" or "to" instead')
@@ -214,9 +215,9 @@ def _lint_line(n, code, trailing, comment, gate):
 def _lint_names(n, bare):
     """Reserved names (case-insensitive). A local, function or global named from OM's reserved list is a WARN: OM
     checks that list for the names it gives, never for script text, and the generator copies such script names
-    unchanged (checked with the real generator; op. 2026-11-30). A function or global that overwrites a global of the generated code or a
-    standard Lua global (setVar, OnInit, t, print, ...) is an ERROR. A local may shadow those inside its own scope
-    (production scripts do, generator output checked)."""
+    unchanged (checked with the real generator; op. 2026-11-30). A function or global that overwrites a global of
+    the generated code or a standard Lua global (setVar, OnInit, t, print, ...) is an ERROR. A local may shadow
+    those inside its own scope (production scripts do, generator output checked)."""
     loc = re.match(r'\s*local\s+([A-Za-z_]\w*)\s*=', bare)
     if loc:
         name = loc.group(1).lower()

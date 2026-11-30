@@ -113,7 +113,8 @@ class RawFormTest(unittest.TestCase):
         return [(f[0], f[1]) for f in findings(text) if 'raw generated form' in f[2]]
 
     def test_raw_forms_are_errors(self):
-        for line in ('local v = DIM1:get(0)', 'DIM1:set(0, 1)', 'LED1:execute(1, 0, 500)', 'local ok = pcall(o.get, o, 0)',
+        for line in ('local v = DIM1:get(0)', 'DIM1:set(0, 1)', 'LED1:execute(1, 0, 500)',
+                     'local ok = pcall(o.get, o, 0)',
                      'obj:add_event(0, onChange)', 'setVar("tempHall", 1)', 'local t = getVar("tempHall")',
                      'rawget(_G, "DIM1"):get(0)', 'CLU2:execute(0, "x")'):
             self.assertEqual(self.levels(line + '\n'), [('ERROR', 1)], line)
