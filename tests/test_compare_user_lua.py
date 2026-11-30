@@ -79,11 +79,59 @@ class MainTest(unittest.TestCase):
         self.assertEqual(run(DEPLOYED, os.path.join(DIR, 'nope.lua'))[0], 2)
         self.assertEqual(run(DEPLOYED)[0], 2)
 
+    def test_unknown_option_is_a_usage_error(self):
+        code, text = run('-x', DEPLOYED, PACKAGE)
+        self.assertEqual(code, 2)
+        self.assertTrue(text.startswith('ERROR expected <deployed> <generated>'), text)
+
     def test_side_without_functions_is_a_difference_not_a_pass(self):
         empty = os.path.join(fixture.tempdir(self), 'e.lua')
         with open(empty, 'w', encoding='utf-8', newline='') as f:
             f.write('-- nothing\n')
         self.assertEqual(run(empty, empty)[0], 1)
+
+
+class EventsTest(unittest.TestCase):
+    """Generator output of a controller: scripts go to user.lua, _events.lua handlers to om.lua."""
+
+    def setUp(self):
+        self.tmp = fixture.tempdir(self)
+        self.gen = os.path.join(self.tmp, 'out', 'CLU1')
+        os.makedirs(self.gen)
+        self.write(os.path.join(self.gen, 'calc.lua'), 'function calc()\n  x()\nend\n')
+        self.write(os.path.join(self.gen, '_events.lua'), 'function EventsFor_DOU1_0()\n  calc()\nend\n')
+        self.user = self.write(os.path.join(self.tmp, 'user.lua'), '-- user\nfunction calc()\n  x()\nend\n')
+        self.om = self.write(os.path.join(self.tmp, 'om.lua'),
+                             'DOU1 = OBJECT:new(1, 2)\nfunction setVar(n, v)\n  _G[n] = v\nend\n'
+                             'function EventsFor_DOU1_0()\n  calc()\nend\nfunction OnInit()\nend\n')
+
+    @staticmethod
+    def write(path, text):
+        with open(path, 'w', encoding='utf-8', newline='') as f:
+            f.write(text)
+        return path
+
+    def test_events_file_is_not_compared_with_user_lua(self):
+        code, text = run(self.user, self.gen)
+        self.assertEqual(code, 0, text)
+        self.assertIn('compare: same=1 differs=0 only_deployed=0 only_package=0', text)
+        self.assertIn('note: _events.lua not compared', text)
+
+    def test_events_file_is_compared_with_om_lua(self):
+        code, text = run('--om', self.om, self.user, self.gen)
+        self.assertEqual(code, 0, text)
+        self.assertIn('events: same=1 differs=0 only_deployed=0 only_package=0', text)
+
+    def test_changed_event_handler_fails(self):
+        self.write(os.path.join(self.gen, '_events.lua'), 'function EventsFor_DOU1_0()\n  other()\nend\n')
+        code, text = run('--om', self.om, self.user, self.gen)
+        self.assertEqual(code, 1, text)
+        self.assertIn('DIFFERS        EventsFor_DOU1_0', text)
+
+    def test_om_without_events_files_is_an_error(self):
+        os.remove(os.path.join(self.gen, '_events.lua'))
+        self.assertEqual(run('--om', self.om, self.user, self.gen)[0], 2)
+        self.assertEqual(run(self.user, self.gen, '--om')[0], 2)
 
 
 if __name__ == '__main__':
