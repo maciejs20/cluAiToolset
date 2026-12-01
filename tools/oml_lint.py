@@ -44,6 +44,8 @@ FORBIDDEN = [
 RAW_CALL_RE = re.compile(r'[\w\])]\s*[:.]\s*(get|set|execute|add_event)\b')
 RAW_VAR_RE = re.compile(r'\b(setVar|getVar)\s*\(')
 RAW_ALLOWED_RE = re.compile(r'^--\s*RAW-ALLOWED:\s*op\.\s*\d{4}-\d{2}-\d{2}\s+\S')
+# a header line that starts with the marker word is a marker attempt; a later mention (change history) is not
+RAW_ALLOWED_START_RE = re.compile(r'^--\s*RAW-ALLOWED\b')
 RAW_ERROR = ('raw generated form {}: write the OML path (CLU->object->Feature); raw forms only on the operator\'s '
              'order with a header line "-- RAW-ALLOWED: op. YYYY-MM-DD <reason>"')
 RAW_WARN = 'raw generated form {} (RAW-ALLOWED): omp.py build checks its indexes against the module interfaces'
@@ -139,14 +141,14 @@ def strip_strings(code):
 
 def raw_allowed(text):
     """True when the header (the comment and blank lines before the first code line) holds a valid
-    `-- RAW-ALLOWED: op. YYYY-MM-DD <reason>` line, None when it holds a RAW-ALLOWED line without date or reason,
-    False otherwise."""
+    `-- RAW-ALLOWED: op. YYYY-MM-DD <reason>` line, None when a header line starts with RAW-ALLOWED but lacks the
+    colon, date or reason, False otherwise; the word later in a comment line (change history) does not count."""
     found = False
     for line in text.replace('\r', '').split('\n'):
         stripped = line.strip()
         if stripped and not stripped.startswith('--'):
             break
-        if 'RAW-ALLOWED' in stripped:
+        if RAW_ALLOWED_START_RE.match(stripped):
             if not RAW_ALLOWED_RE.match(stripped):
                 return None
             found = True

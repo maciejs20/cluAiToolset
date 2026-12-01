@@ -132,6 +132,12 @@ class RawFormTest(unittest.TestCase):
         self.assertEqual(self.levels(text), [('ERROR', 3)])
         self.assertIs(oml_lint.raw_allowed(text), False)
 
+    def test_raw_allowed_mentioned_in_change_history_is_not_a_marker(self):
+        history = '--   2026-12-01: 2.4.1 - RAW-ALLOWED header added\n'
+        self.assertIs(oml_lint.raw_allowed(self.ALLOWED + history), True)
+        self.assertIs(oml_lint.raw_allowed('-- probe\n' + history), False)
+        self.assertEqual(self.levels('-- probe\n' + history + 'local x = 1\n'), [])
+
     def test_malformed_raw_allowed_line_is_error(self):
         for header in ('-- RAW-ALLOWED: because\n', '-- RAW-ALLOWED: op. 2026-11-30\n', '-- RAW-ALLOWED op. 30.11\n'):
             self.assertIsNone(oml_lint.raw_allowed(header), header)

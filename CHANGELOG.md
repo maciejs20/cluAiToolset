@@ -2,6 +2,17 @@
 
 All notable changes of cluAiToolset. Format: Keep a Changelog; versions: SemVer.
 
+## [0.4.1] - 2026-12-01
+
+### Fixed
+
+- The script check took any header comment that mentions RAW-ALLOWED, such as a change history line, for a malformed
+  permission line and reported an error. Only a line that starts with the marker counts now.
+
+### Plan
+
+- Apply the same rule changes to the shared coding rules and the reference installation's project file.
+
 ## [0.4.0] - 2026-11-30
 
 ### Summary
