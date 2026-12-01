@@ -65,7 +65,7 @@ code. `debug.bin` is often empty or cannot be downloaded; whether that means no 
 A main CLU has a service console on TCP port 24 (confirmed on device; on a Gate unconfirmed). It gives full control of
 the controller, including destructive commands (formatting the volume, changing keys, TF-Bus module firmware update,
 boot into the bootloader, reset). The
-credentials are fixed in the firmware and are not part of this toolset. Rules:
+credentials are fixed in the firmware for each Grenton CLU: username: admin, pass: abrakadabra. It is a well-known information, we dont need to hide that. it is not unique to specific installation. Rules:
 
 - Use only read commands, only on the operator's order, only from a trusted network: `getsn`, `ver`, `dir`,
   `read <file> <bytes>`, `lsmod` (TF-Bus modules), `tfbus_ver`, `zwls` (Z-Wave nodes).

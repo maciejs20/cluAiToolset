@@ -10,7 +10,7 @@ line, names, reserved words) and the style rule of one OML command per line are 
 - Fix the existing script. Do not add scripts, user features or registers when existing ones are enough. Keep names.
 - Read the whole script and every event command and script that calls it (`system.xml`, `grep` over `scripts/`)
   before changing it.
-- Do not touch unrelated scripts. Do not "clean up" code nobody asked about.
+- Do not touch unrelated scripts. Do not "clean up" code nobody asked about, do not implement features not specified or not related to user prompt. Do not assume - if unsure ask operator.
 - New user features (NUMBER, STRING), new scripts, property values and event commands go into the package through
   the toolset ([02-project-package.md](02-project-package.md#supported-edits)). Only new hardware objects and
   virtual objects are created by the operator in OM; give their name, type and controller.
@@ -202,6 +202,8 @@ Order: validate, execute, respond.
   table; check `StatusCode` and the type before use.
 
 ## Dynamic event handlers (add_event)
+
+Dynamic event handlers can be used only with caution, if operator asks You to do so. Never use them by yourself, you need explicit approval as that is undocumented feature and may become unavailable in future firmware releases.
 
 Static handlers configured in OM are the safe default. `add_event` from a script is a deliberate exception, for
 example one handler on many lights. It needs raw generated forms (`add_event`, `get`, `execute` with indexes), so it

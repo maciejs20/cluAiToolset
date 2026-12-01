@@ -9,7 +9,7 @@
 - `system-gm.json` also holds the `projectKey`. The `om.lua` of a Gate or Wi-Fi device can hold the Wi-Fi password in
   clear text, and every package keeps copies of it under `diagnostics/`. Never print or quote them.
 - The controller volume holds the cloud private key and certificates. Never read or copy them.
-- Service console credentials are not stored in any file of this toolset.
+- Service console (telnet port 24) credentials are well-known defaults, same for each installation. You don't have to hide them.
 - Do not put IP addresses, serial numbers or names of a real installation into this toolset's documentation; use the
   placeholders of the examples (`CLU221000001`, `Gate_HTTP`, `CLU521000001`, `192.0.2.x`).
 

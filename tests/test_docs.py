@@ -85,7 +85,7 @@ REQUIRED = [
     ('log nil raises error', '01-platform.md', r'raises an error'),
     ('no persistence on Gate', '06-clu-vs-gate.md', r'OM offers no "persist" option'),
     ('persist only CLU Z-Wave 0x1FF', '01-platform.md',
-     r'OM offers "persist" only on a CLU Z-Wave \(hardware type 0x13\) with\s+interface version 0x1FF or newer'),
+     r'OM offers "persist"[^.]{0,80}? only on a CLU Z-Wave \(hardware type 0x13\) with\s+interface version 0x1FF or newer'),
     ('Gate om.lua wifi secret', '03-oml-generator.md', r'Wi-Fi password\s+in clear text'),
     ('log stream port 23', '09-diagnostics.md', r'TCP port 23'),
     ('TelnetLogLevel', '09-diagnostics.md', r'`TelnetLogLevel`'),

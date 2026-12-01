@@ -10,6 +10,8 @@ with `call` type and index, `embeddedFeatures`, `events`). Scripts use OML names
 
 ## Value ranges
 
+Aways verify current syntax/ranges in object descriptors in OMP package, they may change.
+
 | Object | Value range | Note |
 |---|---|---|
 | Dimmer (DIMM) | 0..1 | 0.4 means 40 %. |
@@ -170,6 +172,7 @@ value, 1 holiday, 2 automatic (schedule), 3 heat-up.
 
 `STO99999` is the storage object OM generates for the user features: `execute(4)` for the persistent ones, `execute(2)`
 for the others (from OM code). Never call it from scripts; set "persist" on the feature in OM instead.
+When adding new storage (named: Cechy użytkownika) You have to pick variable type and add default value. Porject without default value for storage object is wrong.
 
 ## HTTP objects (Gate HTTP)
 

@@ -1,4 +1,4 @@
-# How a Grenton controller runs your code
+# How a Grenton SmartHome controller runs your code
 
 This page describes the run-time platform: which controllers exist, how they start, what Lua they offer, how
 objects, features, methods and events work, and what the limits are. Read it before writing the first script.
@@ -23,7 +23,7 @@ An installation has one or more controllers. Each one is a separate Lua state; n
 |---|---|---|---|
 | Main CLU | CLU Z-Wave (hardware type 0x13) | Owns TF-Bus modules, Z-Wave devices and virtual objects (timers, thermostats, presence, calendars); runs most logic. | Lua 5.3 with `package`, `coroutine`, `table`, `string`, `math`, `utf8` (confirmed on device). |
 | Gate | Gate HTTP, Gate Alarm, Gate Modbus (hardware type 0x12) | Integration controller: HTTP listener and requests, alarm or Modbus bridge; no own TF-Bus modules. | Reduced Lua: standard libraries are not usable as tables; only `clu.await` is confirmed on the `clu` object (confirmed on device). |
-| Wi-Fi device | Wi-Fi relay, Wi-Fi LED, Smart Plug (hardware types 0x21, 0x22, 0x23, 0x29) | Single device that appears as its own controller. OM treats it as a Gate-class controller: `main.lua` without a loop, the Wi-Fi settings line in `om.lua`, no persistent features (from OM code). | Reduced, like a Gate. Scripts are allowed (design decision, op. 2026-11-30); test every library function on the device first. |
+| Wi-Fi device | Wi-Fi relay, Wi-Fi LED, Smart Plug (hardware types 0x21, 0x22, 0x23, 0x29) | Single device that appears as its own controller. OM treats it as a Gate-class controller: `main.lua` without a loop, the Wi-Fi settings line in `om.lua`, no persistent features (from OM code). | Reduced, like a Gate. Scripts are allowed; test every library function on the device first. |
 
 Differences between a main CLU and a Gate are listed in [06-clu-vs-gate.md](06-clu-vs-gate.md).
 
@@ -106,7 +106,7 @@ Identity has three levels (confirmed on device):
 Find an object at run time with `rawget(_G, "DIM0001")`. Store technical names in lists, with the friendly name as a
 comment.
 
-Features, methods and events are addressed by index in the generated code:
+Features, methods and events are addressed by index in the generated code - but this is not a syntax to be used for scripts, it is internal syntax of code:
 
 - `obj:get(i)` reads feature `i`; `obj:set(i, v)` writes feature `i`; `obj:execute(i, ...)` calls method `i`.
 - Feature indexes and method indexes are two separate numberings that overlap. On a thermostat `set(4, 22)` sets the
@@ -163,11 +163,10 @@ creates with it is unknown to OM; what it does on the controller is unconfirmed,
 
 ## Persistence
 
-- OM offers "persist" only on a CLU Z-Wave (hardware type 0x13) with interface version 0x1FF or newer; only there
+- OM offers "persist" for user variables (named: cechy użytkownika) only on a CLU Z-Wave (hardware type 0x13) with interface version 0x1FF or newer; only there
   it writes the storage object `STO99999` into `om.lua` (from OM code, confirmed in snapshot). A CLU Z-Wave on an
   older interface, a Gate and a Wi-Fi device get no persist option and no storage code, so their user features
-  start at the initial value after a restart (from OM code). An earlier report of a Gate keeping such a value was
-  probably about the main CLU (op. 2026-11-30). `omplib.add_feature` refuses "persist" on every other controller.
+  start at the initial value after a restart (from OM code). . `omplib.add_feature` refuses "persist" on every other controller.
 - On such a CLU a user feature with "persist" set survives a restart. `om.lua` calls
   `STO99999:execute(4, "<feature>")` for each persistent feature, which registers it and restores its stored value, and
   `STO99999:execute(2, "<feature>")` for each other feature, which deletes a stored value, so clearing "persist"
@@ -195,7 +194,7 @@ creates with it is unknown to OM; what it does on the controller is unconfirmed,
 
 - `logInfo(text)`, `logWarning(text)`, `logError(text)`, `logDebug(text)` write a line
   `YYYY-MM-DD HH:MM:SS [LEVEL] text` to the controller log. Lines longer than about 1000 characters, time stamp
-  included, are cut (unconfirmed).
+  included, are cut (unconfirmed). This is being published on tcp port 23 (i.e. telnet)
 - The controller's `TelnetLogLevel` feature (0 off, 1 errors, 2 + warnings, 3 + info, 4 + debug) decides which lines
   are sent; it is set from the project at every start. How to read the log: [09-diagnostics.md](09-diagnostics.md).
 - Log lines written during the first seconds after a start are often missing in collected logs because the reader
