@@ -5,7 +5,13 @@ module interface (module type and module firmware), not on the controller firmwa
 methods differently, a Wi-Fi relay's `Switch()` takes no argument, a 1.0 RGB module has no `WhiteValue` and no
 `SetMaxValue` (from OM code). The tables hold the indexes of the 2.0 modules of a reference installation; for any
 other class, module type or module firmware take them from the project's `system-gm.json` (per object: `methods`
-with `call` type and index, `embeddedFeatures`, `events`). Scripts use OML names, not these numbers
+with `call` type and index, `embeddedFeatures`, `events`).
+
+Scripts never use the indexed syntax (`obj:execute(i, ...)`, `obj:set(i, v)`, `obj:get(i)`); they call the official
+methods and features: `->SwitchOn(...)`, `->SwitchOff(...)`, `->SetValue(...)`, `->Value` (op. 2026-12-01). An index
+is internal to the generated code and comes from the interface of the module's firmware version, so the same
+`execute(2, ...)` can be another method on another module or after an update. The indexes on this page serve only
+to read generated code and to check a script the operator ordered as RAW-ALLOWED
 ([03-oml-generator.md](03-oml-generator.md), rule 12).
 
 ## Value ranges
@@ -30,23 +36,26 @@ Aways verify current syntax/ranges in object descriptors in OMP package, they ma
 
 - `OnValueChange` is event 0 for LED_CHANNEL, LEDRGB, DIMM and DOUT (confirmed on device). Do not assume event 0 for
   other classes.
-- Switch-off in generated code: `LED0001:execute(2, 0, fadeMs)`, `DIM0001:execute(3, 0, fadeMs)`,
-  `DOU0002:execute(2, 0)` (a DOUT takes one argument, no fade; confirmed on device). A script writes
-  `->SwitchOff(...)`; code that calls an index directly by analogy with another class hits a different method
-  (`execute(0, v)` on a DIMM is `HoldValue`, not `SetValue`).
+- A script switches off with `->SwitchOff(...)`; a DOUT takes one argument, a light also a fade time (confirmed on
+  device). In generated code the index of `SwitchOff` differs between classes (DOUT and LED_CHANNEL 2, DIMM 3,
+  LED_CCT 5, LEDRGB 10) and within one class between module versions (DIMM 3 in eight interfaces, 2 in
+  `module_dimm_fv99_0`) (from OM 1.13.1 interfaces). An index copied from another class or version calls another
+  method (`execute(0, v)` on a DIMM is `HoldValue`, not `SetValue`).
 - `SwitchOn(timeMs, fadeMs)`: the first argument is milliseconds. `SwitchOn(14400)` is 14.4 s, four hours is
   `14400000`, `SwitchOn(0)` means without time limit. `SwitchOn(timeMs)` switches on for that time and then off
   (confirmed on device). `SwitchOff(timeMs)` on a DOUT switches off for that time and then back on (from OM code).
 - `SetMaxValue` is a `set` on a feature (MaxValue), not an `execute`. `SetMaxValue(255)` applies to an LED_CHANNEL;
   on an LEDRGB parent `MaxValue` is 0..1.
-- `get(15)` returns a value only on an LEDRGB parent of a 2.0 RGBW module; a channel or dimmer returns `nil`
-  (confirmed on device), and so does the LEDRGB parent of a 1.0 RGB module, which has no feature 15 (from OM code).
-  This distinguishes an RGBW parent from its channels at run time, but not from an LED_CCT object.
+- Scripts tell objects apart by their OML name and their class in the project (`system.xml`, `system-gm.json`),
+  never by probing indexed features at run time (op. 2026-12-01). For the analysis of a RAW-ALLOWED script only:
+  feature 15 exists only on the LEDRGB parent of a 2.0 RGBW module; a channel, a dimmer (confirmed on device) and
+  the LEDRGB parent of a 1.0 RGB module (from OM code) return `nil`; an LED_CCT object returns `nil` as well.
 - LED_CCT (type 72, tunable white, two per module) exists on the RGBW modules LED_RGBW_FM (interface 3) and
-  LED_RGBW_DIN (interface 4) (from OM code). It also has technical names starting with `LED` and no feature 15. Its
-  `Value` is feature 2, `get(0)` returns the colour temperature (2700..6500), `SetValue` is `execute(2)` and
-  `SwitchOff` is `execute(5)` (confirmed in snapshot). Code that finds lights by name pattern must exclude LED_CCT
-  objects or handle them by class; `get(0)` on them always looks "on" (confirmed on device).
+  LED_RGBW_DIN (interface 4) (from OM code). It also has technical names starting with `LED`.
+  Scripts use its OML methods. In generated code its `Value` is feature 2, feature 0 is the colour temperature
+  (2700..6500), `SetValue` is `execute(2)` and `SwitchOff` is `execute(5)` (confirmed in snapshot); a RAW-ALLOWED
+  script that finds lights by name pattern must exclude LED_CCT objects, whose feature 0 always looks "on"
+  (confirmed on device).
 - Drive single-colour strips through the RGBW channel objects (`RGBW1_LED_CHANNEL_01` renamed to its purpose), not
   through the parent's colour methods; only real RGB lamps use the parent object.
 

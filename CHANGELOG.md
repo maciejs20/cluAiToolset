@@ -66,6 +66,10 @@ a controller. Not run on macOS or Windows.
 - Workflow: print the package version also from a script that runs after the start; diagnostic pack comparison
   against the backup package inside it; service console list extended; reset reason and `[CLU]` line labels.
 
+- Scripts never use the indexed syntax (`execute`, `set`, `get` with an index); they call the official methods
+  such as `SwitchOn` and `SwitchOff`. Index tables and the feature 15 probe are notes for reading generated code and
+  RAW-ALLOWED scripts only. Feature changes raise events only where the object class does; the controller uptime is
+  an example without an event.
 ### Plan
 
 - Apply the same rule changes to the shared coding rules and the reference installation's project file.

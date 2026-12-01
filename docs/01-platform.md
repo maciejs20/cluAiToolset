@@ -127,8 +127,10 @@ creates with it is unknown to OM; what it does on the controller is unconfirmed,
 
 ## Events
 
-- Not every feature change raises an event; the class decides (unconfirmed, firmware dump; no case is known on a
-  running installation, op. 2026-11-30). Writing a user feature raises no event (from OM code).
+- A feature change raises an event only when the code of its class raises one (from firmware dump 5.13.02 and the
+  OM interfaces): the controller's `Uptime` changes every second and has no event (confirmed on device), and an
+  analog input raises `OnChange` only when the change exceeds `Sensitivity` (firmware dump).
+  Writing a user feature raises no event, also when it is persistent (from OM code and firmware dump).
 - An event can arrive twice with the same value (confirmed on device). Handlers must be idempotent.
 - Handlers run later, not inside the change: the firmware queues one command per registered handler and runs the
   handler as a coroutine (the asynchrony is visible in logs; details unconfirmed). The order of log lines does not
