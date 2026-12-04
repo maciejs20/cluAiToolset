@@ -8,3 +8,5 @@ system-gm.json
 work/
 __pycache__/
 *.pyc
+# Synology NAS metadata
+@eaDir/

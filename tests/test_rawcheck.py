@@ -29,6 +29,12 @@ class InterfacesTest(unittest.TestCase):
         dout = [o for o in clu['objects'] if o['tech'] == 'DOU1234'][0]
         self.assertEqual((dout['indexes']['get'].get(1), dout['indexes']['set'].get(1)), ('Load', None))
 
+    def test_technical_name_wins_over_stale_name(self):
+        ctrls = [{'name': 'A', 'tech': 'CLU1'}, {'name': 'B', 'tech': 'CLU2'}]
+        self.assertEqual(interfaces.controller(ctrls, 'A', 'CLU2')['tech'], 'CLU2')
+        self.assertEqual(interfaces.controller(ctrls, 'A', 'CLU9')['tech'], 'CLU1')
+        self.assertEqual(interfaces.controller(ctrls, 'A')['tech'], 'CLU1')
+
     def test_missing_or_keyless_file_gives_none(self):
         d = fixture.tempdir(self)
         self.assertIsNone(interfaces.load(d))

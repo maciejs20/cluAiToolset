@@ -89,6 +89,13 @@ class RenameControllerTest(unittest.TestCase):
             with self.assertRaises(omplib.OmpError):
                 ompedit.rename_controller(self.p, 'CLU221000001', bad)
 
+    def test_name_ending_in_old_name_is_refused(self):
+        script = Path(self.p, 'scripts', 'CLU221000001', 'onInit.lua')
+        script.write_text('X_CLU221000001->lamp_kitchen->SwitchOn(0)\n', encoding='utf-8')
+        with self.assertRaisesRegex(omplib.OmpError, 'end of another name'):
+            ompedit.rename_controller(self.p, 'CLU221000001', 'CLU_MAIN')
+        self.assertEqual(script.read_text(encoding='utf-8'), 'X_CLU221000001->lamp_kitchen->SwitchOn(0)\n')
+
     def test_left_reference_outside_commands_is_refused(self):
         path = os.path.join(self.p, 'system.xml')
         text = fixture.read_exact(path).replace('<initValue>20.0</initValue>',

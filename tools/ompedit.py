@@ -127,9 +127,22 @@ def _left_references(text, old):
     return len(re.findall(r'(?<![0-9A-Za-z])' + re.escape(old), plain))
 
 
+def _check_suffix_names(project_dir, text, old_ref):
+    """Refuses when old_ref follows "_" anywhere in system.xml or a script: the OM rule would also rewrite the end of
+    that other name (MAIN-> inside CLU_MAIN->)."""
+    rx = re.compile(r'(?<=_)' + re.escape(old_ref))
+    sources = [unescape(text, {'&quot;': '"'})]
+    for p in sorted(Path(project_dir, 'scripts').rglob('*.lua')):
+        sources.append(p.read_text(encoding='utf-8'))
+    if any(rx.search(s) for s in sources):
+        raise omplib.OmpError(f'{old_ref} is also the end of another name after "_"; the rename would change that '
+                              'name too; rename the other name first or choose another order')
+
+
 def _rewrite(project_dir, text, name_spans, old_ref, new_ref, convert_visual):
     """Writes the name spans plus every reference change old_ref -> new_ref in system.xml and scripts; returns the
     changed script paths (relative, with '/')."""
+    _check_suffix_names(project_dir, text, old_ref)
     files, flags = _script_changes(project_dir, text, old_ref, new_ref, convert_visual)
     new_text, edits = _apply_spans(text, name_spans + _reference_spans(text, old_ref, new_ref) + flags)
     left = _left_references(new_text, old_ref)
