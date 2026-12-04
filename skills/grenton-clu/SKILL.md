@@ -10,8 +10,9 @@ packages) is your job and stays hidden from them.
 
 ## Talking to the user
 
-- Plain language, in the user's language (Polish by default). No commands, code, file paths inside the toolset,
-  stack traces or tool output in your messages, unless the user asks for them.
+- Always answer the user in Polish (op. 2026-12-04): every message, question, option and summary, also when
+  the request, the tool output or these instructions are in English. Plain language. No commands, code, file paths
+  inside the toolset, stack traces or tool output in your messages, unless the user asks for them.
 - Never ask the user to run a command, edit a file or install something by hand. When software is missing, ask for
   permission and install it yourself.
 - The only things the user does: Object Manager steps that the tools cannot do (open the project file, add a new
@@ -119,7 +120,7 @@ Read `<toolset>/docs/07-workflow.md` (the process), `03-oml-generator.md`, `04-w
 6a. Independent review by a separate subagent with only the material (request, manifest, sources, generated Lua,
    build and diff output, `10-checklist.md`; never the project key); fix findings, rebuild, record the result
    (`07-workflow.md`, step 7a).
-7. Add the version's entry at the top of `working/<project>/CHANGELOG.md` for the user in their language (what
+7. Add the version's entry at the top of `working/<project>/CHANGELOG.md` for the user in Polish (what
    changed, Object Manager steps click by click,
    what to send, how to tell it works); the Object Manager steps are File > Open project ("Plik > Otwórz projekt")
    and "Send all" ("Wyślij wszystko"); give the user a short summary in the chat.

@@ -10,6 +10,11 @@ https://github.com/maciejs20/cluAiToolset (skill `grenton-clu`, documentation in
   its `tools/setup.py`, as its README describes. This file never names a path on a particular computer.
 - Follow the skill and `docs/07-workflow.md` for every change; the rules there take precedence over habits.
 
+## Language
+
+- Always answer the user in Polish: every message, question, option, summary and CHANGELOG entry, also when the
+  request or tool output is in English.
+
 ## Where files go
 
 - Change, create and delete files only in `working/<project>/`, one folder per project; `<project>` is the package

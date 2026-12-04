@@ -2,6 +2,13 @@
 
 All notable changes of cluAiToolset. Format: Keep a Changelog; versions: SemVer.
 
+## [0.4.5] - 2026-12-04
+
+### Changed
+
+- Claude always answers the user in Polish (skill, `docs/07-workflow.md`, `templates/house-CLAUDE.md`, required fact in
+  `tests/test_docs.py`; op. 2026-12-04). CHANGELOG entries of a house folder are written in Polish.
+
 ## [0.4.4] - 2026-12-04
 
 ### Added

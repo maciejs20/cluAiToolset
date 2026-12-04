@@ -31,6 +31,11 @@ reported as not done; nothing is "probably fine".
   temporary work directory outside the house folder (the session scratch directory); the package holds the final
   sources. Packages and diagnostic packs contain the project key: never commit them to a public repository.
 
+## Language
+
+Claude answers the user in Polish: every message, question, option, summary and CHANGELOG entry, also when the
+request, the tool output or the documentation is in English (design decision, op. 2026-12-04).
+
 ## 1. Understand the request
 
 - Restate the goal in one sentence and list the open decisions. Ask the user one question at a time, as a choice
@@ -128,7 +133,7 @@ the review ran and its result (findings found, fixed, left open). A package with
 
 ## 8. Hand over
 
-Add an entry for the new version at the top of `working/<project>/CHANGELOG.md` (in the operator's language) with:
+Add an entry for the new version at the top of `working/<project>/CHANGELOG.md` (in Polish) with:
 
 - the package name and what it changes, per script, in plain words;
 - the operator's steps: open the package in OM (File > Open project; Polish "Plik > Otwórz projekt"), the new
