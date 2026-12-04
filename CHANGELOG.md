@@ -2,6 +2,15 @@
 
 All notable changes of cluAiToolset. Format: Keep a Changelog; versions: SemVer.
 
+## [0.4.6] - 2026-12-04
+
+### Changed
+
+- Script headers are short; no change history or decision list in scripts, only in the house folder CHANGELOG,
+  because comments reach the controller's `user.lua` (confirmed in snapshot) and take space on its volume
+  (op. 2026-12-04).
+  Skill, `docs/04-writing-scripts.md`, `docs/07-workflow.md`, required facts.
+
 ## [0.4.5] - 2026-12-04
 
 ### Changed

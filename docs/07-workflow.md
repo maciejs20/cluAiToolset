@@ -89,8 +89,8 @@ Write down, before coding:
 - In the temporary work directory (never in `working/`) create `<controller>/<script>.lua` for every new or changed
   script (copied from the unpacked package first, then edited), a copy of the original files, the tests and
   `manifest.json` whose `output` is `working/<project>/<project>-<x.y.z>.omp`.
-- Follow [04-writing-scripts.md](04-writing-scripts.md). Update the header (change history line with the date) of
-  every script you touch.
+- Follow [04-writing-scripts.md](04-writing-scripts.md). Keep the header of every script you touch short and
+  without change history (remove an old history block); the history goes into the CHANGELOG entry.
 - Bump `PROJECT_VERSION` and `PROJECT_DATE` in the `onInit` script of every controller that logs the package version.
 - Lint: `python3 -I tools/oml_lint.py <files>` (`--gate` for Gate scripts): 0 errors.
 

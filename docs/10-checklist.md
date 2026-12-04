@@ -70,3 +70,4 @@ Answer every item with yes, or write down why it does not apply. A "no" stops th
 35. Is every unfixed anomaly recorded in the open items of `working/<project>/CHANGELOG.md` with evidence?
 36. Does no file, log or report contain the project key, passwords, certificates or private network data?
 37. Did an independent subagent review the change, and are its findings fixed or recorded as open items?
+38. Is the header of every changed script short, with no change history or decision list left in it?

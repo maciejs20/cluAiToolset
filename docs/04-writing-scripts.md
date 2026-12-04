@@ -20,9 +20,12 @@ line, names, reserved words) and the style rule of one OML command per line are 
 
 Every script file has this order:
 
-1. Header comment: name, purpose, how it is invoked (which event, timer or script), the user features it reads and
-   writes, the line `-- RAW-ALLOWED: op. YYYY-MM-DD <reason>` only when the operator ordered raw calls (see below),
-   operator decisions with date, change history (one dated line per change).
+1. Short header comment: name, purpose, how it is invoked (which event, timer or script), the user features it
+   reads and writes, and the line `-- RAW-ALLOWED: op. YYYY-MM-DD <reason>` only when the operator ordered raw calls
+   (see below). No change history and no list of past decisions in a script: they go only into
+   `working/<project>/CHANGELOG.md` (op. 2026-12-04). Comments reach the controller: the generated files and the
+   controller's `user.lua` in a diagnostic pack hold them (confirmed in snapshot), so they take space on the
+   controller's volume; whether they cost RAM at run time is unconfirmed (Lua drops comments when it compiles). Keep comments to what the code needs; when a script is changed, remove its old history block.
 2. Constants: `local NAME_UNIT = value -- reason`, aligned `=`, one per line. Every time, threshold, level and object
    name is a constant here; the body has no magic numbers or strings.
 3. `local FN = "<script name>"`, `local LOG_LEVEL = 1` and the log helpers.
@@ -34,8 +37,6 @@ Every script file has this order:
 -- Purpose: living-room temperature for thermo_living: 75 % panel sensor + 25 % second sensor.
 -- Invoked: onTimer5min (Timer timer_5min OnTimer).
 -- Features: tempSecond (input), tempLiving (result).
--- Changes:
---   2026-11-30: new script
 
 local FN          = "calcTempLiving"   -- exact script name
 local LOG_LEVEL   = 1                  -- 0 silent, 1 actions and errors, 2 diagnostics
