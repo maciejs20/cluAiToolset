@@ -98,8 +98,8 @@ operator orders it. The build is described by a manifest (JSON) kept with the ch
 
 ```json
 {
-  "base": "../projekt/projekt-2.2.0.omp",
-  "output": "../projekt/projekt-2.3.0.omp",
+  "base": "<house folder>/working/projekt-2.2.0.omp",
+  "output": "<house folder>/working/projekt-2.3.0.omp",
   "version": "2.3.0",
   "features": [
     {"controller": "CLU221000001", "name": "tempLiving", "type": "NUMBER", "default": "0", "persist": false}

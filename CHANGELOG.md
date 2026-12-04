@@ -4,6 +4,11 @@ All notable changes of cluAiToolset. Format: Keep a Changelog; versions: SemVer.
 
 ## [0.5.0] - 2026-12-04
 
+### Changed
+
+- House folder layout (op. 2026-12-04): the folder Claude is started in, no fixed path; the toolset writes only into
+  a flat `working/` with one `CHANGELOG.md` and the versioned packages. Work files live in a temporary directory.
+
 ### Added
 
 - Renames of controllers and objects (`tools/ompedit.py`, manifest key `renames`): name of the definition and the
