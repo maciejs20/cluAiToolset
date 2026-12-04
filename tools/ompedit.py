@@ -1,0 +1,350 @@
+"""ompedit: renames and new timer objects in an unpacked Object Manager project (system.xml and script files).
+
+These edits follow what Object Manager itself does (from OM code, rename actions and periphery creation):
+- Renaming a controller replaces every "<old>->" with "<new>->" and renaming an object of a controller replaces
+  "<controller>-><old>->" with "<controller>-><new>->", in both cases only where the character before the match is
+  not a letter or digit, in the Lua text of every script, in every event command and in the initial values of
+  TABLE features. The tree node and the object definition get the new name; a controller's script folder is moved.
+- A new timer is a copy of an existing timer definition of the project (same controller kind and interface version)
+  with fresh XStream ids, the target controller reference, no event commands, the given Time and Mode, a technical
+  name "TIM" + 4 random digits that no object of the project uses and existsOnCLU false; it goes into the
+  controller's peripheryList and gets a tree node of type HARDWARE_PERIPHERY below the controller node.
+
+A visual script (isManualEdit false) has its Lua text generated from its diagram, which this module cannot change.
+When such a script refers to a renamed name, the rename is refused unless convert_visual is true: the script is then
+marked as edited by hand and its Lua text is changed (OM keeps the old diagram and uses the text).
+
+Every edit goes through omplib.write_model with the exact ranges it changed; any reference to the old name left in
+system.xml afterwards fails the edit. Public functions: rename_controller, rename_object, add_timer, om_replace,
+rename_summary, renamed_event_keys. Errors are raised as omplib.OmpError.
+"""
+import os
+import random
+import re
+from pathlib import Path
+from xml.sax.saxutils import unescape
+
+import omplib
+
+TIMER_TYPE = 'Timer'
+TIMER_PREFIX = 'TIM'        # OM: first 3 characters of the type name, upper case (from OM code)
+TIMER_MODES = (0, 1)        # 0 CountDown, 1 Interval (restriction values of the Mode feature)
+
+
+def om_replace(text, old, new):
+    """text with every old replaced by new where the preceding character is not an ASCII letter or digit (OM rule)."""
+    return re.sub(r'(?<![0-9A-Za-z])' + re.escape(old), lambda _m: new, text)
+
+
+def _apply_spans(text, spans):
+    """Applies (start, end, replacement) spans (non-overlapping) to text. Returns (new text, edits) with edits as in
+    omplib.check_edit_spans."""
+    out, edits, pos, shift = [], [], 0, 0
+    for a, b, rep in sorted(spans):
+        if a < pos:
+            raise omplib.OmpError('overlapping edits')
+        out.append(text[pos:a])
+        out.append(rep)
+        edits.append((a, b, a + shift, a + shift + len(rep)))
+        shift += len(rep) - (b - a)
+        pos = b
+    out.append(text[pos:])
+    return ''.join(out), edits
+
+
+def _escaped_spans(text, regex, old, new):
+    """Spans (start, end, replacement) of group 1 of every regex match whose unescaped text changes with
+    om_replace(old, new); the replacement is escaped as OM writes it."""
+    spans = []
+    for m in re.finditer(regex, text, re.S):
+        raw = unescape(m.group(1), {'&quot;': '"'})
+        changed = om_replace(raw, old, new)
+        if changed != raw:
+            spans.append((m.start(1), m.end(1), omplib.xml_value(changed)))
+    return spans
+
+
+def _reference_spans(text, old, new):
+    """Spans of event command strings and TABLE initial values that refer to old."""
+    spans = []
+    for block in re.finditer(r'<commands class="linked-list" id="\d+">(.*?)</commands>', text, re.S):
+        for s in _escaped_spans(block.group(1), r'<string>([^<]*)</string>', old, new):
+            spans.append((block.start(1) + s[0], block.start(1) + s[1], s[2]))
+    table = r'<paramType>TABLE</paramType>(?:(?!</EmbeddedFeature>).)*?<initValue>([^<]*)</initValue>'
+    spans += _escaped_spans(text, table, old, new)
+    return spans
+
+
+def _script_modes(text):
+    """{(controller, script): (isManualEdit value, start, end of the value)} for every script of the project."""
+    out = {}
+    for c in omplib.controllers(text):
+        folder = omplib._script_folder(text, c['name'])
+        if folder is None:
+            continue
+        pat = (r'<specificObject class="Script" id="\d+">\s*<name>(\w+)</name>(?:(?!</specificObject>).)*?'
+               r'<isManualEdit>(true|false)</isManualEdit>')
+        for m in re.finditer(pat, text[folder[0]:folder[1]], re.S):
+            out[(c['name'], m.group(1))] = (m.group(2), folder[0] + m.start(2), folder[0] + m.end(2))
+    return out
+
+
+def _script_changes(project_dir, text, old, new, convert_visual):
+    """Script files whose text changes, as {path: new text}, and the isManualEdit spans to set to true.
+    A visual script that would change is refused unless convert_visual."""
+    files, flags = {}, []
+    modes = _script_modes(text)
+    for (ctrl, name), (manual, a, b) in sorted(modes.items()):
+        path = os.path.join(project_dir, 'scripts', ctrl, name + '.lua')
+        if not os.path.isfile(path):
+            continue
+        src = Path(path).read_text(encoding='utf-8')
+        changed = om_replace(src, old, new)
+        if changed == src:
+            continue
+        if manual == 'false':
+            if not convert_visual:
+                raise omplib.OmpError(f'{ctrl}/{name} is a visual script that refers to {old}; pass convert_visual to '
+                                      'mark it as edited by hand and change its text')
+            flags.append((a, b, 'true'))
+        files[path] = changed
+    return files, flags
+
+
+def _left_references(text, old):
+    """Count of unescaped references to old (OM rule) left anywhere in system.xml."""
+    plain = unescape(text, {'&quot;': '"'})
+    return len(re.findall(r'(?<![0-9A-Za-z])' + re.escape(old), plain))
+
+
+def _rewrite(project_dir, text, name_spans, old_ref, new_ref, convert_visual):
+    """Writes the name spans plus every reference change old_ref -> new_ref in system.xml and scripts; returns the
+    changed script paths (relative, with '/')."""
+    files, flags = _script_changes(project_dir, text, old_ref, new_ref, convert_visual)
+    new_text, edits = _apply_spans(text, name_spans + _reference_spans(text, old_ref, new_ref) + flags)
+    left = _left_references(new_text, old_ref)
+    if left:
+        raise omplib.OmpError(f'{left} references to {old_ref} would stay in system.xml (not an event command or a '
+                              'TABLE value); change them first')
+    omplib.write_model(project_dir, new_text, edits)
+    for path, src in files.items():
+        with open(path, 'w', encoding='utf-8', newline='') as f:
+            f.write(src)
+    return sorted(os.path.relpath(p, project_dir).replace(os.sep, '/') for p in files)
+
+
+def _name_span(text, start, end, name):
+    """(start, end) of the first <name>name</name> value in text[start:end]."""
+    m = re.compile(r'<name>(' + re.escape(name) + r')</name>').search(text, start, end)
+    if m is None:
+        raise omplib.OmpError(f'name {name} not found where expected')
+    return m.start(1), m.end(1)
+
+
+def _check_new_name(project_dir, text, clu_name, new):
+    """New object or controller name: format, reserved words, unused in the project (without regard to case), not a
+    feature or method of the controller (from OM code)."""
+    import interfaces
+    omplib._check_name(new, 'object')
+    if omplib._name_taken(project_dir, text, new):
+        raise omplib.OmpError(f'name {new} already used in the project (names are compared without regard to case)')
+    gm = interfaces.controller(interfaces.load(project_dir), clu_name)
+    own = omplib._controller_feature_names(project_dir, text, clu_name) + (gm['methods'] if gm else [])
+    if new.lower() in {n.lower() for n in own}:
+        raise omplib.OmpError(f'name {new} is a feature or method name of {clu_name}')
+
+
+def rename_controller(project_dir, old, new, convert_visual=False):
+    """Renames controller old to new: definition and tree node name, script folder, every "old->" reference.
+    Returns the changed script paths."""
+    text = omplib.read_model(project_dir)
+    c = omplib.controller(text, old)
+    _check_new_name(project_dir, text, old, new)
+    node = omplib._controller_node(text, old)
+    spans = [_name_span(text, c['start'], c['end'], old) + (new,), _name_span(text, node[0], node[1], old) + (new,)]
+    changed = _rewrite(project_dir, text, spans, old + '->', new + '->', convert_visual)
+    src = os.path.join(project_dir, 'scripts', old)
+    if os.path.isdir(src):
+        os.rename(src, os.path.join(project_dir, 'scripts', new))
+    return [p.replace(f'scripts/{old}/', f'scripts/{new}/', 1) for p in changed]
+
+
+def _tree_node_of(text, name):
+    """(start, end) of the only TreeObject named name; OmpError when there is not exactly one."""
+    hits = list(re.finditer(r'<TreeObject id="\d+">\s*<name>' + re.escape(name) + r'</name>', text))
+    if len(hits) != 1:
+        raise omplib.OmpError(f'object {name}: {len(hits)} tree nodes, expected 1')
+    return hits[0].start(), omplib.element_span(text, hits[0].start(), 'TreeObject')
+
+
+def rename_object(project_dir, obj, new, convert_visual=False):
+    """Renames object obj (module IO or virtual object) to new: definition and tree node name and every
+    "<controller>->obj->" reference. Returns the changed script paths."""
+    text = omplib.read_model(project_dir)
+    heads = omplib._object_heads(text, obj)
+    if len(heads) != 1 or heads[0].group(1) == 'clu':
+        raise omplib.OmpError(f'object {obj}: {len(heads)} definitions found, expected 1 (controllers: '
+                              'rename_controller)')
+    ctrl = omplib.object_controller(project_dir, obj)
+    _check_new_name(project_dir, text, ctrl, new)
+    head = heads[0]
+    def_span = _name_span(text, head.start(), head.end(), obj)
+    node = _tree_node_of(text, obj)
+    tree_span = _name_span(text, node[0], node[0] + 200, obj)
+    spans = [def_span + (new,), tree_span + (new,)]
+    return _rewrite(project_dir, text, spans, f'{ctrl}->{obj}->', f'{ctrl}->{new}->', convert_visual)
+
+
+# ---------------------------------------------------------------- timers
+
+def _timer_template(text, target):
+    """Text, tag and line indent of a full timer definition of a controller with the hardware type and interface version of the
+    target controller dict; OmpError when the project has none."""
+    pat = r'<(HardwarePeripheryCLU|specificObject class="HardwarePeripheryCLU") id="\d+">\s*<clu reference="(\d+)"/>'
+    for m in re.finditer(pat, text):
+        tag = m.group(1).split()[0]
+        end = omplib.element_span(text, m.start(), tag)
+        body = text[m.start():end]
+        if f'<typeName>{TIMER_TYPE}</typeName>' not in body or '<clu id=' in body:
+            continue
+        owner = [c for c in omplib.controllers(text) if re.match(r'<clu id="' + m.group(2) + '"', text[c['start']:])]
+        if owner and owner[0]['hw_type'] == target['hw_type'] and owner[0]['fw'] == target['fw']:
+            return body, tag, omplib._indent_of(text, m.start())
+    raise omplib.OmpError(f'no timer of a controller with hardware type {target["hw_type"]} and interface version '
+                          f'{target["fw"]} in the project to copy; create the first timer in Object Manager')
+
+
+def _renumber(body, first_id):
+    """body with every id="N" renumbered from first_id and references to them changed; returns (body, next id)."""
+    ids = re.findall(r' id="(\d+)"', body)
+    mapping = {old: str(first_id + i) for i, old in enumerate(ids)}
+    body = re.sub(r' (id|reference)="(\d+)"', lambda m: f' {m.group(1)}="{mapping.get(m.group(2), m.group(2))}"', body)
+    return body, first_id + len(ids)
+
+
+def _set_feature(body, feature, value):
+    """body with the initValue of embedded feature feature set to value."""
+    pat = r'(<EmbeddedFeature id="\d+">\s*<name>' + feature + r'</name>(?:(?!</EmbeddedFeature>).)*?<initValue>)[^<]*'
+    new, n = re.subn(pat, lambda m: m.group(1) + str(value), body, count=1, flags=re.S)
+    if n != 1:
+        raise omplib.OmpError(f'timer template has no {feature} value')
+    return new
+
+
+def _timer_body(template, clu_xid, name, tech, time_ms, mode):
+    """Timer definition text from template (tag HardwarePeripheryCLU) for the target controller."""
+    body = re.sub(r'<clu reference="\d+"/>', f'<clu reference="{clu_xid}"/>', template, count=1)
+    body = re.sub(r'<name>[^<]*</name>', f'<name>{name}</name>', body, count=1)
+    body = re.sub(r'<nameOnCLU>[^<]*</nameOnCLU>', f'<nameOnCLU>{tech}</nameOnCLU>', body, count=1)
+    body = re.sub(r'<existsOnCLU>\w+</existsOnCLU>', '<existsOnCLU>false</existsOnCLU>', body, count=1)
+    body = re.sub(r'(<commands class="linked-list" id="\d+")>.*?</commands>', r'\1/>', body, flags=re.S)
+    body = _set_feature(body, 'Time', int(time_ms))
+    return _set_feature(body, 'Mode', int(mode))
+
+
+def _reindent(body, old_indent, indent):
+    """body (first line without indent, other lines starting with old_indent) moved to indent."""
+    lines = body.split('\n')
+    out = [indent + lines[0]]
+    for x in lines[1:]:
+        out.append(indent + x[len(old_indent):] if x.startswith(old_indent) else x)
+    return '\n'.join(out)
+
+
+def _free_tech_name(text, rng):
+    """'TIM' + 4 random digits not used as a technical name anywhere in the project."""
+    used = set(re.findall(r'<nameOnCLU>([^<]+)</nameOnCLU>', text))
+    for _ in range(10000):
+        cand = TIMER_PREFIX + ''.join(rng.choice('0123456789') for _ in range(4))
+        if cand not in used:
+            return cand
+    raise omplib.OmpError('no free technical timer name')
+
+
+def add_timer(project_dir, clu_name, name, time_ms, mode, tech=None, seed=None):
+    """Adds timer name to controller clu_name with Time time_ms (ms) and Mode mode (0 CountDown, 1 Interval).
+    tech: technical name (default random TIMnnnn); seed: random seed for tests. Returns the technical name."""
+    if int(mode) not in TIMER_MODES or int(time_ms) <= 0:
+        raise omplib.OmpError(f'timer {name}: mode must be 0 or 1 and time a positive number of ms')
+    text = omplib.read_model(project_dir)
+    c = omplib.controller(text, clu_name)
+    _check_new_name(project_dir, text, clu_name, name)
+    template, tag, old_indent = _timer_template(text, c)
+    tech = tech or _free_tech_name(text, random.Random(seed))
+    if re.search(r'<nameOnCLU>' + re.escape(tech) + '</nameOnCLU>', text):
+        raise omplib.OmpError(f'technical name {tech} already used')
+    clu_xid = re.match(r'<clu id="(\d+)"', text[c['start']:]).group(1)
+    xid, oid = omplib.next_ids(text)
+    if tag != 'HardwarePeripheryCLU':
+        template = '<HardwarePeripheryCLU' + template[len('<specificObject class="HardwarePeripheryCLU"'):]
+        template = template[:template.rindex('</specificObject>')] + '</HardwarePeripheryCLU>'
+    body, nxt = _renumber(_timer_body(template, clu_xid, name, tech, time_ms, mode), xid)
+    plist = omplib._own_child_span(text, c['start'], c['end'], 'peripheryList')
+    if plist is None:
+        raise omplib.OmpError(f'{clu_name} has no peripheryList')
+    indent = omplib._indent_of(text, plist[0]) + '  '
+    text1, e1 = omplib._insert_child(text, plist, _reindent(body, old_indent, indent) + '\n', 'peripheryList')
+    def_pos = text1.index(f'<HardwarePeripheryCLU id="{xid}">')
+    node = omplib._controller_node(text1, clu_name)
+    child = re.search(r'<children id="\d+"(/?)>', text1[node[0]:node[1]])
+    open_start, open_end = node[0] + child.start(), node[0] + child.end()
+    close = None if child.group(1) else omplib.element_span(text1, open_start, 'children') - len('</children>')
+    i = omplib._indent_of(text1, open_start) + '  '
+    tree = (f'{i}<TreeObject id="{nxt}">\n{i}  <name>{name}</name>\n'
+            f'{i}  <parent reference="{re.match(r"<TreeObject id=.(\d+)", text1[node[0]:]).group(1)}"/>\n'
+            f'{i}  <children id="{nxt + 1}"/>\n{i}  <type>HARDWARE_PERIPHERY</type>\n{i}  <id>{oid}</id>\n'
+            f'{i}  <specificObject class="HardwarePeripheryCLU" reference="{xid}"/>\n{i}  <selected>false</selected>\n'
+            f'{i}  <link>false</link>\n{i}  <removedLink>false</removedLink>\n{i}  <isDirty>false</isDirty>\n'
+            f'{i}</TreeObject>\n')
+    text2, e2 = omplib._insert_child(text1, (open_start, open_end, close), tree, 'children')
+    if text2.index(f'reference="{xid}"') < def_pos:
+        raise omplib.OmpError(f'{clu_name}: the controller definition comes after its tree node; cannot place timer')
+    omplib.write_model(project_dir, text2, omplib._compose_edits(e1, e2))
+    return tech
+
+
+# ---------------------------------------------------------------- summaries
+
+def _rename_key(key, old, new):
+    """'old.x' -> 'new.x'; other keys unchanged."""
+    return new + key[len(old):] if key.startswith(old + '.') else key
+
+
+def rename_summary(summary, renames):
+    """Copy of an omplib.summarize result as it must look after the renames (list of dicts: controller old/new, or
+    object old/new with controller): names, keys, file paths and references in event commands and property values.
+    File hashes of renamed script folders move with the files; content changes are checked by the caller."""
+    import copy
+    s = copy.deepcopy(summary)
+    for r in renames:
+        old, new = r['old'], r['new']
+        if r.get('kind') == 'controller':
+            ref_old, ref_new = old + '->', new + '->'
+            if old in s['controllers']:
+                s['controllers'][new] = s['controllers'].pop(old)
+            pre_old, pre_new = f'scripts/{old}/', f'scripts/{new}/'
+            s['files'] = sorted(pre_new + f[len(pre_old):] if f.startswith(pre_old) else f for f in s['files'])
+            s['hashes'] = {(pre_new + k[len(pre_old):] if k.startswith(pre_old) else k): v
+                           for k, v in s['hashes'].items()}
+        else:
+            ref_old, ref_new = f'{r["controller"]}->{old}->', f'{r["controller"]}->{new}->'
+        s['objects'] = sorted(new if o == old else o for o in s['objects'])
+        s['events'] = {_rename_key(k, old, new): [om_replace(c, ref_old, ref_new) for c in v]
+                       for k, v in s['events'].items()}
+        s['properties'] = {_rename_key(k, old, new): om_replace(v, ref_old, ref_new)
+                           for k, v in s['properties'].items()}
+    return s
+
+
+def renamed_event_keys(summary, renames):
+    """'object.Event' keys (with the new names) of the events whose commands the renames change."""
+    keys = set()
+    events = summary['events']
+    for r in renames:
+        one = rename_summary({**summary, 'events': events, 'properties': {}, 'objects': [], 'files': [],
+                              'hashes': {}, 'controllers': {}}, [r])['events']
+        old_by_new = {_rename_key(k, r['old'], r['new']): v for k, v in events.items()}
+        keys = {_rename_key(k, r['old'], r['new']) for k in keys}
+        keys |= {k for k, v in one.items() if old_by_new.get(k) != v}
+        events = one
+    return sorted(keys)

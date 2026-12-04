@@ -54,11 +54,31 @@ def classpath(plugins, work):
         if '.nl_' in os.path.basename(j):
             continue
         try:
-            zipfile.ZipFile(j).close()
+            parts.append(_unsigned_if_stubbed(j, work))
         except (zipfile.BadZipFile, OSError):
             continue
-        parts.append(j)
     return parts
+
+
+STUB_PACKAGE = 'org/eclipse/core/runtime/preferences/'   # package of the stub class in om_headless/stubsrc
+SIGNATURE_RE = re.compile(r'^META-INF/[^/]+\.(SF|RSA|DSA|EC)$')
+
+
+def _unsigned_if_stubbed(jar, work):
+    """jar itself, or, when it is signed and holds classes of the stub's package, a copy without its signature files
+    in work: the JVM refuses a package whose classes come from differently signed sources (OM 1.14 ships a signed
+    org.eclipse.equinox.preferences: SecurityException "signer information does not match"). Raises BadZipFile or
+    OSError for an unreadable jar."""
+    with zipfile.ZipFile(jar) as z:
+        names = z.namelist()
+        if not any(n.startswith(STUB_PACKAGE) for n in names) or not any(SIGNATURE_RE.match(n) for n in names):
+            return jar
+        out = os.path.join(work, 'unsigned-' + os.path.basename(jar))
+        with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as w:
+            for info in z.infolist():
+                if not SIGNATURE_RE.match(info.filename):
+                    w.writestr(info, z.read(info))
+    return out
 
 
 def find_java(plugins):

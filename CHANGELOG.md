@@ -2,6 +2,31 @@
 
 All notable changes of cluAiToolset. Format: Keep a Changelog; versions: SemVer.
 
+## [0.5.0] - 2026-12-04
+
+### Added
+
+- Renames of controllers and objects (`tools/ompedit.py`, manifest key `renames`): name of the definition and the
+  tree node, a controller's script folder, and every reference in scripts, event commands and TABLE initial values,
+  following OM's own rename rule. A reference left anywhere else stops the rename. A visual script that refers to the
+  renamed name is refused unless the manifest sets `convert_visual`.
+- New timers (`tools/ompedit.py`, manifest key `timers`): copied from a timer of a controller with the same hardware
+  type and interface version, with new ids, a new `TIMnnnn` technical name, `Time` and `Mode`.
+- `omp.py diff --manifest`: applies the manifest's renames to the old side, so renamed items are not reported as
+  removed. `omplib.pack` keeps moved entries (a renamed script folder) in the order of the base package.
+
+### Fixed
+
+- The generator check failed for every script and event list with Object Manager 1.14.0: OM ships a signed
+  `org.eclipse.equinox.preferences`, and the helper class in the same package made the JVM refuse it ("signer
+  information does not match"). The runner now puts an unsigned copy of that jar on the class path. Checked on a
+  real project: 60 scripts and 2 event lists generated, 0 failures.
+
+### Checked
+
+- One build on a copy of a real test project with the real OM 1.14.0 generator: 2 controller renames, 21 object
+  renames, 4 timers, 25 scripts, 60 event entries; `build: OK`. Not opened in the OM GUI or sent to a controller.
+
 ## [0.4.1] - 2026-12-01
 
 ### Fixed

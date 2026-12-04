@@ -17,7 +17,7 @@
 
 - Every send of a configuration: the operator opens the package in OM (File > Open project) and sends it.
 - Every action on a device: console commands, probes, tests with real loads.
-- Deleting or renaming anything in the project.
+- Deleting anything in the project. A rename (toolset `ompedit`) only on the operator's order.
 - A MAJOR version.
 
 ## Packages

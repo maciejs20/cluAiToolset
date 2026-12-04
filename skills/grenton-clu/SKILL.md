@@ -16,7 +16,8 @@ packages) is your job and stays hidden from them.
   permission and install it yourself.
 - The only things the user does: Object Manager steps that the tools cannot do (open the project file, add a new
   object, send the configuration), described click by click, and physical checks in the house ("open the window,
-  tell me if the light blinks"). Scripts, user features, object properties and event commands you change yourself.
+  tell me if the light blinks"). Scripts, user features, object properties, event commands, renames
+  (on the user's order) and new timers you change yourself.
 - To see what a controller does, ask the user to paste its log, or propose to read it from port 23 with
   `tools/clu_log.py` and explain in one sentence what that does; connect only after the user agrees. Without a log
   level set on the controller in Object Manager no script line is sent.

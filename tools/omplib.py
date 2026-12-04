@@ -76,8 +76,10 @@ def unpack(omp_path, dest):
         z.extractall(dest)
 
 
-def pack(base_omp, workdir, out_omp, allow_remove=False):
+def pack(base_omp, workdir, out_omp, allow_remove=False, moves=None):
     """Writes out_omp with the entry order and compression of base_omp and the content of workdir.
+    moves: {old prefix: new prefix} of entries that were moved (a renamed controller's script folder); a moved entry
+    keeps its place in the order under its new name.
 
     New files in workdir are appended. An entry missing in workdir is an error unless allow_remove is true. The package
     is written to <out_omp>.partial and renamed only when complete; nothing is left behind on failure. Returns a dict
@@ -89,7 +91,7 @@ def pack(base_omp, workdir, out_omp, allow_remove=False):
         raise OmpError(f'no system.xml in {workdir}')
     partial = out_omp + '.partial'
     try:
-        result = _pack_to(base_omp, workdir, partial)
+        result = _pack_to(base_omp, workdir, partial, moves or {})
         if result['removed'] and not allow_remove:
             raise OmpError(f'package would drop entries: {result["removed"]}')
         os.replace(partial, out_omp)
@@ -99,24 +101,35 @@ def pack(base_omp, workdir, out_omp, allow_remove=False):
     return result
 
 
-def _pack_to(base_omp, workdir, out_path):
+def _moved(name, moves):
+    """name with the first matching prefix of moves replaced."""
+    for old, new in moves.items():
+        if name.startswith(old):
+            return new + name[len(old):]
+    return name
+
+
+def _pack_to(base_omp, workdir, out_path, moves):
     """Writes the package to out_path (see pack); returns the changed/added/removed lists."""
     result = {'changed': [], 'added': [], 'removed': []}
     seen = set()
     with zipfile.ZipFile(base_omp) as zin, zipfile.ZipFile(out_path, 'w') as zout:
         for info in zin.infolist():
-            seen.add(info.filename.rstrip('/'))
+            name = _moved(info.filename, moves)
+            if name != info.filename:
+                info = _renamed_info(info, name)
+            seen.add(name.rstrip('/'))
             if info.is_dir():
                 zout.writestr(info, b'')
                 continue
-            path = os.path.join(workdir, info.filename)
+            path = os.path.join(workdir, name)
             if not os.path.exists(path):
-                result['removed'].append(info.filename)
+                result['removed'].append(name)
                 continue
             data = Path(path).read_bytes()
-            if data != zin.read(info):
-                result['changed'].append(info.filename)
-                zout.writestr(_new_info(info.filename), data)
+            if data != zin.read(info.orig_filename):
+                result['changed'].append(name)
+                zout.writestr(_new_info(name), data)
             else:
                 zout.writestr(info, data)
         for rel in _walk_files(workdir):
@@ -124,6 +137,17 @@ def _pack_to(base_omp, workdir, out_path):
                 result['added'].append(rel)
                 zout.writestr(_new_info(rel), Path(os.path.join(workdir, rel)).read_bytes())
     return result
+
+
+def _renamed_info(info, name):
+    """Copy of ZipInfo info under name (date, compression and attributes kept); orig_filename keeps the old name for
+    reading the base entry."""
+    new = zipfile.ZipInfo(name, info.date_time)
+    new.compress_type = info.compress_type
+    new.external_attr = info.external_attr
+    new.create_system = info.create_system
+    new.orig_filename = info.filename
+    return new
 
 
 def _new_info(name):

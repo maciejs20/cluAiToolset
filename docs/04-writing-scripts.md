@@ -12,8 +12,9 @@ line, names, reserved words) and the style rule of one OML command per line are 
   before changing it.
 - Do not touch unrelated scripts. Do not "clean up" code nobody asked about, do not implement features not specified or not related to user prompt. Do not assume - if unsure ask operator.
 - New user features (NUMBER, STRING), new scripts, property values and event commands go into the package through
-  the toolset ([02-project-package.md](02-project-package.md#supported-edits)). Only new hardware objects and
-  virtual objects are created by the operator in OM; give their name, type and controller.
+  the toolset ([02-project-package.md](02-project-package.md#supported-edits)), and so do renames and new timers.
+  Only new hardware objects and other virtual objects are created by the operator in OM; give their name, type and
+  controller.
 
 ## File layout
 

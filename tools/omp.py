@@ -4,7 +4,10 @@ Commands (paths are files or directories; a directory is an unpacked project):
   unpack <file.omp> <dir>                 extract a package into an empty directory
   check <dir>                             static checks; exit 1 on errors
   summary <dir|file.omp>                  JSON model summary (controllers, scripts, features, objects, properties)
-  diff <old dir|omp> <new dir|omp>        what was removed, added, changed; exit 1 when anything was removed
+  diff <old dir|omp> <new dir|omp> [--manifest <manifest.json>]
+                                          what was removed, added, changed; exit 1 when anything was removed;
+                                          with --manifest the manifest's renames are applied to the old side first
+                                          (a renamed item is then not reported as removed and added)
   raw <dir|file.omp>                      check the indexes of RAW-ALLOWED scripts against the module interfaces
                                           (tools/rawcheck.py); exit 1 on a mismatch
   build <manifest.json> (--om-home DIR | --no-transpile) [--keep-work DIR]
@@ -24,6 +27,7 @@ import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import omplib  # noqa: E402
+import ompedit  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 VERSION_RE = re.compile(r'^\d+\.\d+\.\d+$')
@@ -74,11 +78,13 @@ def cmd_summary(args):
 def cmd_diff(args):
     """Prints the model difference; returns 1 when something was removed. No temporary copy is left behind, also
     when the second input cannot be read."""
+    manifest = _opt(args, '--manifest')
+    renames = json.loads(Path(manifest).read_text(encoding='utf-8')).get('renames', []) if manifest else []
     old, t1 = load_project(args[0])
     t2 = None
     try:
         new, t2 = load_project(args[1])
-        d = omplib.diff_summaries(omplib.summarize(old), omplib.summarize(new))
+        d = omplib.diff_summaries(_renamed_summary(old, renames), omplib.summarize(new))
     finally:
         for t in (t1, t2):
             if t:
@@ -88,6 +94,22 @@ def cmd_diff(args):
             print(f'{kind.upper():8} {line}')
     print(f'diff: removed={len(d["removed"])} added={len(d["added"])} changed={len(d["changed"])}')
     return 1 if d['removed'] else 0
+
+
+def _renamed_summary(project_dir, renames):
+    """Summary of project_dir with the renames of a manifest applied in order (object renames name their controller
+    as it is called at that point)."""
+    current = {}
+    summary = omplib.summarize(project_dir)
+    for r in renames:
+        r = dict(r)
+        if r['kind'] == 'controller':
+            current[r['old']] = r['new']
+        else:
+            owner = omplib.object_controller(project_dir, r['old'])
+            r['controller'] = current.get(owner, owner)
+        summary = ompedit.rename_summary(summary, [r])
+    return summary
 
 
 def report_raw(project_dir, verbose=False):
@@ -129,8 +151,11 @@ def read_manifest(path):
         raise omplib.OmpError('manifest: version must be MAJOR.MINOR.PATCH')
     m['base'] = os.path.join(base_dir, m['base'])
     m['output'] = os.path.join(base_dir, m['output'])
-    if not m.get('scripts') and not m.get('features') and not m.get('properties') and not m.get('events'):
+    if not any(m.get(k) for k in ('scripts', 'features', 'properties', 'events', 'renames', 'timers')):
         raise omplib.OmpError('manifest: nothing to change')
+    for r in m.get('renames', []):
+        if r.get('kind') not in ('controller', 'object') or not r.get('old') or not r.get('new'):
+            raise omplib.OmpError('manifest: a rename needs kind (controller or object), old and new')
     if not os.path.basename(m['output']).endswith('-' + m['version'] + '.omp'):
         raise omplib.OmpError('manifest: output file name must end with -<version>.omp')
     if os.path.exists(m['output']):
@@ -160,8 +185,28 @@ def _check_version_order(m):
             raise omplib.OmpError(f'version {m["version"]} is not higher than {os.path.basename(path)}')
 
 
+def apply_renames(m, work):
+    """Applies the renames and new timers of manifest m; returns the script files whose text a rename changed
+    (relative paths in the renamed project). Object renames record their controller in the manifest entry."""
+    changed = []
+    convert = bool(m.get('convert_visual'))
+    for r in m.get('renames', []):
+        if r['kind'] == 'controller':
+            changed = [p.replace(f'scripts/{r["old"]}/', f'scripts/{r["new"]}/', 1) for p in changed]
+            changed += ompedit.rename_controller(work, r['old'], r['new'], convert)
+        else:
+            r['controller'] = omplib.object_controller(work, r['old'])
+            changed += ompedit.rename_object(work, r['old'], r['new'], convert)
+    for t in m.get('timers', []):
+        t['tech'] = ompedit.add_timer(work, t['controller'], t['name'], t['time_ms'], t.get('mode', 1), t.get('tech'))
+    m['_rename_files'] = sorted(set(changed))
+    return m['_rename_files']
+
+
 def apply_manifest(m, work):
-    """Applies features, scripts and properties of manifest m to the unpacked project work."""
+    """Applies renames, timers, features, scripts, properties and event commands of manifest m to the unpacked
+    project work and sets the send flag of every touched controller."""
+    apply_renames(m, work)
     for f in m.get('features', []):
         omplib.add_feature(work, f['controller'], f['name'], f.get('type', 'NUMBER'), f.get('default', '0'),
                            f.get('persist', False))
@@ -187,10 +232,20 @@ def apply_manifest(m, work):
 
 
 def touched_controllers(m, work):
-    """Sorted names of the controllers whose configuration the manifest changes (they must be sent again)."""
+    """Sorted names of the controllers whose configuration the manifest changes (they must be sent again): owners of
+    new features, scripts, timers, changed properties and events, renamed controllers and objects, and every
+    controller with a script or an event command that a rename changed."""
     names = {f['controller'] for f in m.get('features', [])} | {s['controller'] for s in m.get('scripts', [])}
+    names |= {t['controller'] for t in m.get('timers', [])}
     for p in m.get('properties', []) + m.get('events', []):
         names.add(omplib.object_controller(work, p['object']))
+    ctrls = {c['name'] for c in omplib.controllers(omplib.read_model(work))}
+    for r in m.get('renames', []):
+        names.add(r['new'] if r['kind'] == 'controller' else r['controller'])
+    names |= {p.split('/')[1] for p in m.get('_rename_files', [])}
+    for key in m.get('_rename_events', []):
+        owner = key.split('.')[0]
+        names.add(owner if owner in ctrls else omplib.object_controller(work, owner))
     return sorted(names)
 
 
@@ -217,15 +272,24 @@ def expected_changes(m):
             changed.add(f'content scripts/{s["controller"]}/{s["name"]}.lua')
     for p in m.get('properties', []):
         changed.add(f'property {p["object"]}.{p["property"]}: {p["old"]} -> {p["new"]}')
+    for t in m.get('timers', []):
+        model_edit = True
+        added.update({f'object {t["name"]}', f'property {t["name"]}.Time', f'property {t["name"]}.Mode'})
+    if m.get('renames'):
+        model_edit = True
+        optional |= {f'content {p}' for p in m.get('_rename_files', [])}
     if model_edit:
         changed.add('content system.xml')
     return added, changed, optional
 
 
 def verify_diff(before, after, m):
-    """Fails unless the model difference is exactly what the manifest asked for (nothing lost, nothing extra)."""
+    """Fails unless the model difference is exactly what the manifest asked for (nothing lost, nothing extra).
+    Renames are applied to the before summary first (ompedit.rename_summary): a renamed item is not a loss."""
+    before = ompedit.rename_summary(before, m.get('renames', []))
     d = omplib.diff_summaries(before, after)
     added, changed, optional = expected_changes(m)
+    changed |= {f'content {p}' for p in m.get('_rename_files', [])}
     changed = changed | {_event_change(e, before.get('events', {})) for e in m.get('events', [])
                          if before.get('events', {}).get(e['object'] + '.' + e['event'], []) != e['commands']}
     # the send flag of a touched controller may change from false to true, nothing else
@@ -290,6 +354,9 @@ def cmd_build(args):
         omplib.unpack(m['base'], work)
         before = omplib.summarize(work)
         apply_manifest(m, work)
+        m['_rename_events'] = ompedit.renamed_event_keys(before, m.get('renames', []))
+        for name in touched_controllers(m, work):
+            omplib.mark_dirty(work, name)
         strict = {(s['controller'], s['name']) for s in m.get('scripts', [])}
         errors, warns = omplib.check_project(work, strict=strict)
         for e in errors:
@@ -313,7 +380,9 @@ def cmd_build(args):
             if os.path.exists(m['output']):
                 raise omplib.OmpError(f'output exists, refusing to overwrite: {m["output"]}')
             print('transpile: SKIPPED (--no-transpile); DRAFT package, not for delivery')
-        res = omplib.pack(m['base'], work, m['output'])
+        moves = {f'scripts/{r["old"]}/': f'scripts/{r["new"]}/' for r in m.get('renames', [])
+                 if r['kind'] == 'controller'}
+        res = omplib.pack(m['base'], work, m['output'], moves=moves)
         print(f'pack: changed={len(res["changed"])} added={len(res["added"])} removed={len(res["removed"])}')
         try:
             _verify_package(m['output'], work)
