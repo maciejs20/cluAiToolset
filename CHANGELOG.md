@@ -9,6 +9,9 @@ All notable changes of cluAiToolset. Format: Keep a Changelog; versions: SemVer.
 - `omp.py thermostats <package>` (`tools/thermostat.py`): every thermostat's hysteresis, holiday value, point value,
   source, output and its weekly schedule decoded to °C. The schedule format (`Data`) is documented in
   `docs/05-objects-and-devices.md`; in automatic mode the schedule, not `PointValue`, sets the target.
+- Schedule weekdays (stored Sunday first) and the suffix after the slots (written from `Max` alone), from OM code;
+  `omp.py thermostats` prints the days by name and names slots where the suffix, read as a divisor (unconfirmed),
+  and OM's editor formula disagree.
 - `templates/house-CLAUDE.md`: rules for a house folder, copied to its `CLAUDE.md` at set-up. It names the toolset
   by its repository address, never by a path on one computer (op. 2026-12-04).
 

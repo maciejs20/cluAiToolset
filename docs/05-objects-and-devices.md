@@ -161,15 +161,19 @@ value, 1 holiday, 2 automatic (schedule), 3 heat-up.
 
 ### Thermostat schedule (`Data`)
 
-- `Data` holds 7 days of 96 slots of 15 minutes; each slot is two characters of a 90-character alphabet (`0-9`,
-  `a-z`, `A-Z`, then space and `` !#$()*+,-./:;<=>?@[]^_`{|}~ ``), read as first index x 90 + second index, a number
-  0..8099 (from OM code). The 1344 slot characters are followed by a short suffix (`+00:30` in projects, `+00:~~` in
-  OM's empty schedule); its meaning is unconfirmed.
-- Slot temperature = `Min` + number x (`Max` - `Min`) / 8100 (confirmed in snapshot with `Min` 0 and `Max` 30 against
-  two operator-set values: `)J` is 22.5 °C, `*A` is 22.8 °C; other `Min`/`Max` unconfirmed). OM's empty schedule
-  has 5399 in every slot (from OM code).
-- Which weekday the first stored day is: unconfirmed. Projects seen so far have one value all week, so the slot
-  order inside a day is also unconfirmed on a real schedule; `omp.py thermostats` marks its output accordingly.
+- `Data` holds 7 days of 96 slots of 15 minutes, Sunday first and Saturday last (the stored order; OM's editor lists
+  Monday first); slot 0 of a day is 00:00-00:15 (from OM code). Each slot is two characters of a 90-character
+  alphabet (`0-9`, `a-z`, `A-Z`, then space and `` !#$()*+,-./:;<=>?@[]^_`{|}~ ``), read as first index x 90 + second
+  index, a number 0..8099 (from OM code).
+- OM's schedule editor shows a slot as `Min` + number x (`Max` - `Min`) / 8100 (from OM code; confirmed in snapshot
+  with `Min` 0 and `Max` 30 against two operator-set values: `)J` is 22.5 °C, `*A` is 22.8 °C). OM's empty schedule
+  has 5399 in every slot and the suffix `+00:~~` (from OM code).
+- After the 1344 slot characters OM writes a suffix computed from `Max` alone, never from `Min` (from OM code): for
+  `Max` from 1 up to below 8100 it is `+`, `00`, `:`, then 8100 / `Max` truncated to an integer (8100 itself is
+  written as 8099); `+00:30` for `Max` 30. Other `Max` values give `-` or `*` forms. Reading the suffix as offset 0
+  and divide by that number matches the confirmed values; how the controller uses it is unconfirmed.
+  `omp.py thermostats` names slots where that reading and the editor formula differ by more than 0.05 °C (with
+  `Min` other than 0, with a `Max` that does not divide 8100, or with OM's empty schedule).
 
 ## Timer, Calendar (virtual objects)
 

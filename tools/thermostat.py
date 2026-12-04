@@ -1,10 +1,12 @@
 """thermostat: reads the thermostats of a project and decodes their weekly schedule (feature `Data`).
 
 Schedule format (docs/05-objects-and-devices.md, "Thermostat schedule"): the text holds 7 days x 96 slots of
-15 minutes; each slot is two characters of a 90-character alphabet, a number 0..8099 (first character x 90 + second,
-from OM code). The temperature of a slot is Min + number x (Max - Min) / 8100 (confirmed in snapshot against
-operator-set values with Min 0, Max 30). After the 1344 slot characters follows a short suffix (for example
-`+00:30`) whose meaning is unconfirmed; it is reported as is.
+15 minutes, Sunday first (from OM code; OM's editor lists Monday first); each slot is two characters of a 90-character alphabet, a number 0..8099
+(first character x 90 + second, from OM code). OM's editor shows a slot as Min + number x (Max - Min) / 8100 (from OM
+code; confirmed in snapshot against operator-set values with Min 0, Max 30). After the 1344 slot characters OM writes
+a suffix `<sign><two characters><':' or '*'><two characters>` computed from Max alone (from OM code); read as offset 0
+and divide by the factor (`+00:30`: 270) it matches the confirmed values, but how the controller uses it is
+unconfirmed. When that reading gives another temperature than the editor formula, the report says so.
 Usage: python3 -I thermostat.py <project dir|file.omp>   (same as `omp.py thermostats`)
 """
 import os
@@ -18,6 +20,7 @@ import omplib  # noqa: E402
 ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ !#$()*+,-./:;<=>?@[]^_`{|}~'
 LEVELS = len(ALPHABET) ** 2   # 8100 steps between Min and Max
 DAYS, SLOTS = 7, 96           # 96 slots of 15 minutes per day
+WEEKDAYS = ('Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat')   # order of the stored days (from OM code)
 FEATURES = ('Source', 'Control', 'PointValue', 'HolidayModeValue', 'Hysteresis', 'Min', 'Max', 'Data')
 
 
@@ -40,6 +43,35 @@ def decode_schedule(data, t_min=0.0, t_max=30.0):
             row.append(round(float(t_min) + (a * len(ALPHABET) + b) * step, 2))
         days.append(row)
     return days, data[n:]
+
+
+def parse_scale(suffix):
+    """(sign, offset, op, factor) of the scale suffix ('+', 0, ':', 270 for '+00:30'), or None when it is not
+    sign, two characters, ':' or '*', two characters."""
+    if len(suffix) != 6 or suffix[0] not in '+-' or suffix[3] not in ':*':
+        return None
+    num = [ALPHABET.find(c) for c in suffix[1:3] + suffix[4:6]]
+    if min(num) < 0:
+        return None
+    return suffix[0], num[0] * len(ALPHABET) + num[1], suffix[3], num[2] * len(ALPHABET) + num[3]
+
+
+def scale_mismatch(data, t_min, t_max):
+    """Text naming the first slot where the suffix read as offset 0 and divide (unconfirmed reading) and the editor
+    formula differ by more than 0.05 degC; '' when they agree, when there is no suffix or when the suffix has another
+    form (Max below 1 or above 8100)."""
+    days, suffix = decode_schedule(data, t_min, t_max)
+    sc = parse_scale(suffix)
+    if sc is None or sc[0] != '+' or sc[1] != 0 or sc[2] != ':' or sc[3] == 0:
+        return ''
+    raw, _ = decode_schedule(data, 0, LEVELS)
+    for d in range(DAYS):
+        for s in range(SLOTS):
+            stored = raw[d][s] / sc[3]
+            if abs(stored - days[d][s]) > 0.05:
+                return (f'OM editor shows {days[d][s]} degC, the suffix read as divide gives {round(stored, 2)} degC '
+                        f'at {WEEKDAYS[d]} {_clock(s)}; which one the controller uses is unconfirmed')
+    return ''
 
 
 def day_periods(row):
@@ -74,18 +106,17 @@ def thermostats(text):
 
 
 def _scale_note(v):
-    """' (scale unconfirmed for Min/Max other than 0/30)' when Min or Max differ from 0 and 30, else ''."""
+    """' (<mismatch>)' when the stored scale and the editor formula disagree (scale_mismatch), else ''."""
     try:
-        if float(v.get('Min') or 0) == 0 and float(v.get('Max') or 30) == 30:
-            return ''
-    except ValueError:
-        pass
-    return ' (scale unconfirmed for Min/Max other than 0/30)'
+        text = scale_mismatch(v.get('Data'), v.get('Min') or 0, v.get('Max') or 30)
+    except (omplib.OmpError, ValueError):
+        return ''
+    return f' ({text})' if text else ''
 
 
 def report(text):
     """Report lines: per thermostat the settings and the schedule (one line when the whole week is constant, else
-    the periods per day; day 1 is the first day of the stored week, its weekday is unconfirmed)."""
+    the periods per weekday)."""
     lines = []
     found = thermostats(text)
     for name, v in sorted(found.items()):
@@ -102,9 +133,9 @@ def report(text):
         if len(flat) == 1:
             lines.append(f'  schedule: {flat.pop()} degC all week (suffix {suffix!r}){note}')
             continue
-        lines.append(f'  schedule (suffix {suffix!r}; weekday of day 1 and slot order unconfirmed){note}:')
-        for d, row in enumerate(days, 1):
-            lines.append(f'    day {d}: ' + ', '.join(f'{a}-{b} {t}' for a, b, t in day_periods(row)))
+        lines.append(f'  schedule (suffix {suffix!r}){note}:')
+        for d, row in enumerate(days):
+            lines.append(f'    {WEEKDAYS[d]}: ' + ', '.join(f'{a}-{b} {t}' for a, b, t in day_periods(row)))
     lines.append(f'thermostats: {len(found)}')
     return lines
 

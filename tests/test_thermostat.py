@@ -73,15 +73,25 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(t['thermo_a']['Source'], 'CLU221000001->tempLiving->Value')
         lines = thermostat.report(text)
         self.assertIn("  schedule: 22.8 degC all week (suffix '+00:30')", lines)
-        self.assertIn('    day 1: 00:00-06:00 20.0, 06:00-24:00 22.5', lines)
-        self.assertIn("  schedule (suffix '+00:30'; weekday of day 1 and slot order unconfirmed):", lines)
+        self.assertIn('    Sun: 00:00-06:00 20.0, 06:00-24:00 22.5', lines)
+        self.assertIn("  schedule (suffix '+00:30'):", lines)
         self.assertEqual(lines[-1], 'thermostats: 2')
 
-    def test_other_scale_is_marked(self):
-        xml = thermo_xml('thermo_c', '*A' * 672)
-        xml = xml.replace('<name>Max</name><initValue>30', '<name>Max</name><initValue>35')
+    def test_scale_suffix(self):
+        self.assertEqual(thermostat.parse_scale('+00:30'), ('+', 0, ':', 270))
+        self.assertEqual(thermostat.parse_scale('+00:~~'), ('+', 0, ':', 8099))
+        self.assertIsNone(thermostat.parse_scale('x00:30'))
+        self.assertIsNone(thermostat.parse_scale(''))
+
+    def test_scale_mismatch_is_marked(self):
+        # Min 5: the editor adds Min, the stored scale (from Max alone) does not
+        xml = thermo_xml('thermo_c', '*A' * 672 + '+00:30')
+        xml = xml.replace('<name>Min</name><initValue>0', '<name>Min</name><initValue>5')
         lines = thermostat.report('<r>' + xml + '</r>')
-        self.assertTrue(any('scale unconfirmed' in x for x in lines))
+        self.assertTrue(any('read as divide gives 22.8 degC at Sun 00:00' in x for x in lines))
+        same = thermostat.report('<r>' + thermo_xml('thermo_d', '*A' * 672 + '+00:30') + '</r>')
+        self.assertFalse(any('read as divide' in x for x in same))
+        self.assertEqual(thermostat.scale_mismatch('*A' * 672, 0, 30), '')
 
     def test_omp_command_needs_one_argument(self):
         import omp

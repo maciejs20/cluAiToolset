@@ -60,7 +60,7 @@ REQUIRED = [
     ('value ranges', '05-objects-and-devices.md', r'\| Dimmer \(DIMM\) \| 0\.\.1 \|'),
     ('restart state depends on configuration', '01-platform.md', r'after a restart depends on their configuration'),
     ('thermostat indexes', '05-objects-and-devices.md', r'`HolidayModeStop`\s+execute 6'),
-    ('thermostat schedule format', '05-objects-and-devices.md', r'first index x 90 \+ second index'),
+    ('thermostat schedule format', '05-objects-and-devices.md', r'first index x 90 \+ second\s+index'),
     ('thermostat schedule scale', '05-objects-and-devices.md', r'number x \(`Max` - `Min`\) / 8100'),
     ('auto mode follows schedule', '05-objects-and-devices.md', r'follows the schedule in `Data`, not `PointValue`'),
     ('one folder per project', '07-workflow.md', r'`working/<project>/`, one folder per project'),
