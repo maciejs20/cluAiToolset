@@ -78,8 +78,9 @@ def unpack(omp_path, dest):
 
 def pack(base_omp, workdir, out_omp, allow_remove=False, moves=None):
     """Writes out_omp with the entry order and compression of base_omp and the content of workdir.
-    moves: {old prefix: new prefix} of entries that were moved (a renamed controller's script folder); a moved entry
-    keeps its place in the order under its new name.
+    moves: {old: new} of entries that were moved: folder prefixes ending in '/' (a renamed controller's script
+    folder) or whole entry names (renamed script files); a moved entry keeps its place in the order under its new
+    name.
 
     New files in workdir are appended. An entry missing in workdir is an error unless allow_remove is true. The package
     is written to <out_omp>.partial and renamed only when complete; nothing is left behind on failure. Returns a dict
@@ -102,9 +103,10 @@ def pack(base_omp, workdir, out_omp, allow_remove=False, moves=None):
 
 
 def _moved(name, moves):
-    """name with the first matching prefix of moves replaced."""
+    """name moved by the first matching entry of moves: a key ending in '/' is a folder prefix, any other key a
+    whole entry name (a renamed script file)."""
     for old, new in moves.items():
-        if name.startswith(old):
+        if name == old or (old.endswith('/') and name.startswith(old)):
             return new + name[len(old):]
     return name
 
@@ -799,7 +801,8 @@ def _lint_sources(project_dir, ctrls, errors, warns, strict=None):
 
 def summarize(project_dir):
     """Model summary used to prove that nothing was lost: per controller scripts and user features, all tree object
-    names, all event commands (as a sorted list), property initValues (object, property) -> value."""
+    names and how many tree objects carry each (name_counts), all event commands (as a sorted list), property
+    initValues (object, property) -> value."""
     text = read_model(project_dir)
     out = {'controllers': {}, 'objects': sorted(set(re.findall(r'<TreeObject id="\d+">\s*<name>(\w+)</name>', text))),
            'event_commands': sorted(re.findall(r'<commands class="linked-list" id="\d+">(.*?)</commands>', text, re.S)),
@@ -819,6 +822,8 @@ def summarize(project_dir):
         out['controllers'][c['name']] = {'kind': c['kind'], 'scripts': sorted(script_names(text, c['name'])),
                                          'features': sorted(feats), 'dirty': dirty}
     out['event_commands'] = sorted(re.sub(r'\s+', ' ', x).strip() for x in out['event_commands'])
+    names = re.findall(r'<TreeObject id="\d+">\s*<name>(\w+)</name>', text)
+    out['name_counts'] = dict(collections.Counter(names))
     out['properties'] = _property_values(text)
     out['events'] = _all_event_commands(text)
     return out

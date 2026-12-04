@@ -74,8 +74,8 @@ Write down, before coding:
   persist, controller), which object properties change (object, property, old value, new value);
 - what the operator must still do in OM (new hardware or virtual objects other than timers, deletions) and why the
   toolset cannot do it; the toolset itself sets scripts, user features, object property values and event commands
-  (`set_event_commands`, at most 4 commands per event, the OM editor limit, from OM code), renames controllers and
-  objects and adds timers ([02-project-package.md](02-project-package.md#supported-edits));
+  (`set_event_commands`, at most 4 commands per event, the OM editor limit, from OM code), renames controllers,
+  objects and scripts and adds timers ([02-project-package.md](02-project-package.md#supported-edits));
 - the version number: the next PATCH; MAJOR or MINOR only when the operator ordered it (op. 2026-12-04);
 - the expected log lines that prove the change works on the device.
 

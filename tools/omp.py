@@ -98,10 +98,18 @@ def cmd_diff(args):
 
 
 def folder_moves(renames):
-    """{'scripts/<original>/': 'scripts/<final>/'} for the controller renames in order (A to B then B to C gives A to
-    C); a controller renamed back to its own name is left out."""
-    final = {}
+    """Package entry moves for the renames in order: first the files of renamed scripts
+    ('scripts/<original controller>/<original>.lua.vd' and '.lua' to their final controller folder and name), then
+    {'scripts/<original>/': 'scripts/<final>/'} for the controllers (A to B then B to C gives A to C). A controller or
+    script renamed back to its own name is left out."""
+    final = {}            # original controller name to its name at this point
+    scripts = {}          # (original controller, original script) to the script name at this point
     for r in renames:
+        if r['kind'] == 'script':
+            orig = next((k for k, v in final.items() if v == r['controller']), r['controller'])
+            key = next((k for k, v in scripts.items() if k[0] == orig and v == r['old']), (orig, r['old']))
+            scripts[key] = r['new']
+            continue
         if r['kind'] != 'controller':
             continue
         hit = [k for k, v in final.items() if v == r['old']]
@@ -109,7 +117,13 @@ def folder_moves(renames):
             final[k] = r['new']
         if not hit:
             final[r['old']] = r['new']
-    return {f'scripts/{k}/': f'scripts/{v}/' for k, v in final.items() if k != v}
+    moves = {}
+    for (ctrl, name), new in scripts.items():
+        if new != name:
+            for ext in ('.lua.vd', '.lua'):
+                moves[f'scripts/{ctrl}/{name}{ext}'] = f'scripts/{final.get(ctrl, ctrl)}/{new}{ext}'
+    moves.update({f'scripts/{k}/': f'scripts/{v}/' for k, v in final.items() if k != v})
+    return moves
 
 
 def _renamed_summary(project_dir, renames):
@@ -126,7 +140,7 @@ def _renamed_summary(project_dir, renames):
                 current[k] = r['new']
             if not hit:
                 current[r['old']] = r['new']
-        else:
+        elif r['kind'] == 'object':
             owner = omplib.object_controller(project_dir, original.get(r['old'], r['old']))
             original[r['new']] = original.pop(r['old'], r['old'])
             r['controller'] = current.get(owner, owner)
@@ -176,8 +190,10 @@ def read_manifest(path):
     if not any(m.get(k) for k in ('scripts', 'features', 'properties', 'events', 'renames', 'timers')):
         raise omplib.OmpError('manifest: nothing to change')
     for r in m.get('renames', []):
-        if r.get('kind') not in ('controller', 'object') or not r.get('old') or not r.get('new'):
-            raise omplib.OmpError('manifest: a rename needs kind (controller or object), old and new')
+        if r.get('kind') not in ('controller', 'object', 'script') or not r.get('old') or not r.get('new'):
+            raise omplib.OmpError('manifest: a rename needs kind (controller, object or script), old and new')
+        if r['kind'] == 'script' and not r.get('controller'):
+            raise omplib.OmpError('manifest: a script rename needs controller (its name at that point)')
     if not os.path.basename(m['output']).endswith('-' + m['version'] + '.omp'):
         raise omplib.OmpError('manifest: output file name must end with -<version>.omp')
     if os.path.exists(m['output']):
@@ -216,6 +232,10 @@ def apply_renames(m, work):
         if r['kind'] == 'controller':
             changed = [p.replace(f'scripts/{r["old"]}/', f'scripts/{r["new"]}/', 1) for p in changed]
             changed += ompedit.rename_controller(work, r['old'], r['new'], convert)
+        elif r['kind'] == 'script':
+            prefix = f'scripts/{r["controller"]}/'
+            changed = [prefix + r['new'] + '.lua' if p == prefix + r['old'] + '.lua' else p for p in changed]
+            changed += ompedit.rename_script(work, r['controller'], r['old'], r['new'], convert)
         else:
             r['controller'] = omplib.object_controller(work, r['old'])
             changed += ompedit.rename_object(work, r['old'], r['new'], convert)
@@ -255,7 +275,7 @@ def apply_manifest(m, work):
 
 def touched_controllers(m, work):
     """Sorted names of the controllers whose configuration the manifest changes (they must be sent again): owners of
-    new features, scripts, timers, changed properties and events, renamed controllers and objects, and every
+    new features, scripts, timers, changed properties and events, renamed controllers, objects and scripts, and every
     controller with a script or an event command that a rename changed."""
     names = {f['controller'] for f in m.get('features', [])} | {s['controller'] for s in m.get('scripts', [])}
     names |= {t['controller'] for t in m.get('timers', [])}

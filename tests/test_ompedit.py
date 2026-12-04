@@ -333,5 +333,176 @@ class FinalReviewFixesTest(unittest.TestCase):
         self.assertEqual(omp.main(['omp', 'diff', base, out, '--manifest', manifest]), 0)
 
 
+def _set_script(p, ctrl, name, src):
+    """Writes the Lua text src to script name of controller ctrl in the project copy p."""
+    Path(p, 'scripts', ctrl, name + '.lua').write_text(src, encoding='utf-8')
+
+
+class RenameScriptTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = fixture.tempdir(self)
+        self.p = fixture.project_copy(self.tmp)
+
+    def test_renames_node_definition_files_and_calls(self):
+        _set_script(self.p, 'Gate1', 'restIn', 'CLU221000001->onInit()\n-- onInit\n')
+        changed = ompedit.rename_script(self.p, 'CLU221000001', 'onInit', 'onStart')
+        text = omplib.read_model(self.p)
+        self.assertEqual(text.count('<name>onStart</name>'), 2)
+        self.assertNotIn('onInit', text)
+        self.assertIn('<string>CLU221000001-&gt;onStart()</string>', text)
+        self.assertEqual(omplib.script_names(text, 'CLU221000001'), ['onStart'])
+        self.assertEqual(changed, ['scripts/Gate1/restIn.lua'])
+        self.assertEqual(Path(self.p, 'scripts', 'Gate1', 'restIn.lua').read_text(encoding='utf-8'),
+                         'CLU221000001->onStart()\n-- onInit\n')
+        folder = os.path.join(self.p, 'scripts', 'CLU221000001')
+        self.assertEqual(sorted(os.listdir(folder)), ['onStart.lua', 'onStart.lua.vd'])
+        self.assertEqual(omplib.check_project(self.p), ([], []))
+
+    def test_own_call_is_changed_in_the_renamed_file(self):
+        _set_script(self.p, 'CLU221000001', 'onInit', 'CLU221000001->onInit()\n')
+        changed = ompedit.rename_script(self.p, 'CLU221000001', 'onInit', 'onStart')
+        self.assertEqual(changed, ['scripts/CLU221000001/onStart.lua'])
+        self.assertEqual(Path(self.p, 'scripts', 'CLU221000001', 'onStart.lua').read_text(encoding='utf-8'),
+                         'CLU221000001->onStart()\n')
+
+    def test_refuses_taken_bad_or_unknown_names(self):
+        for bad in ('restIn', 'tempLiving', 'lamp_kitchen', 'CLU221000001', 'with-dash', 'OnInit'):
+            with self.assertRaises(omplib.OmpError):
+                ompedit.rename_script(self.p, 'CLU221000001', 'onInit', bad)
+        with self.assertRaisesRegex(omplib.OmpError, 'no script'):
+            ompedit.rename_script(self.p, 'CLU221000001', 'restIn', 'restOut')
+        self.assertTrue(os.path.isfile(os.path.join(self.p, 'scripts', 'CLU221000001', 'onInit.lua')))
+
+    def test_reference_without_call_is_refused(self):
+        _set_script(self.p, 'Gate1', 'restIn', 'local f = CLU221000001->onInit\n')
+        with self.assertRaisesRegex(omplib.OmpError, 'not followed by'):
+            ompedit.rename_script(self.p, 'CLU221000001', 'onInit', 'onStart')
+        self.assertIn('<name>onInit</name>', omplib.read_model(self.p))
+
+    def test_table_value_is_not_changed_and_refused(self):
+        _with_table_source(self.p)
+        path = os.path.join(self.p, 'system.xml')
+        fixture.write_exact(path, fixture.read_exact(path).replace(
+            'CLU221000001-&gt;tempLiving-&gt;Value', 'CLU221000001-&gt;onInit()'))
+        with self.assertRaisesRegex(omplib.OmpError, 'would stay'):
+            ompedit.rename_script(self.p, 'CLU221000001', 'onInit', 'onStart')
+
+    def test_visual_caller_needs_convert_visual(self):
+        path = os.path.join(self.p, 'system.xml')
+        text = fixture.read_exact(path)
+        i = text.index('<name>restIn</name>\n                      <parameters')
+        fixture.write_exact(path, text[:i] + text[i:].replace('<isManualEdit>true</isManualEdit>',
+                                                              '<isManualEdit>false</isManualEdit>', 1))
+        _set_script(self.p, 'Gate1', 'restIn', 'CLU221000001->onInit()\n')
+        with self.assertRaisesRegex(omplib.OmpError, 'visual script'):
+            ompedit.rename_script(self.p, 'CLU221000001', 'onInit', 'onStart')
+        ompedit.rename_script(self.p, 'CLU221000001', 'onInit', 'onStart', convert_visual=True)
+        self.assertNotIn('<isManualEdit>false</isManualEdit>', omplib.read_model(self.p))
+
+    def test_summary_follows_script_rename(self):
+        s = {'controllers': {'A': {'scripts': ['x', 'y']}, 'B': {'scripts': ['x']}}, 'objects': ['A', 'B', 'x', 'y'],
+             'name_counts': {'A': 1, 'B': 1, 'x': 2, 'y': 1},
+             'files': ['scripts/A/x.lua', 'scripts/A/x.lua.vd', 'scripts/B/x.lua'],
+             'hashes': {'scripts/A/x.lua': 'h', 'scripts/A/x.lua.vd': 'v', 'scripts/B/x.lua': 'b'},
+             'events': {'x.OnInit': ['A->x()', 'B->x()']}, 'properties': {'t.Source': 'A->x()'}}
+        r = ompedit.rename_summary(s, [{'kind': 'script', 'controller': 'A', 'old': 'x', 'new': 'z'}])
+        self.assertEqual(r['controllers']['A']['scripts'], ['y', 'z'])
+        self.assertEqual(r['objects'], ['A', 'B', 'x', 'y', 'z'])
+        self.assertEqual(r['files'], ['scripts/A/z.lua', 'scripts/A/z.lua.vd', 'scripts/B/x.lua'])
+        self.assertEqual(r['hashes'], {'scripts/A/z.lua': 'h', 'scripts/A/z.lua.vd': 'v', 'scripts/B/x.lua': 'b'})
+        self.assertEqual(r['events'], {'x.OnInit': ['A->z()', 'B->x()']})
+        self.assertEqual(r['properties'], {'t.Source': 'A->x()'})
+
+    def test_package_moves_follow_script_and_controller_renames(self):
+        r = [{'kind': 'controller', 'old': 'A', 'new': 'B'}, {'kind': 'script', 'controller': 'B', 'old': 'x',
+                                                               'new': 'y'},
+             {'kind': 'script', 'controller': 'B', 'old': 'y', 'new': 'z'}, {'kind': 'controller', 'old': 'B',
+                                                                              'new': 'C'},
+             {'kind': 'script', 'controller': 'D', 'old': 'u', 'new': 'u'}]
+        self.assertEqual(omp.folder_moves(r), {'scripts/A/x.lua.vd': 'scripts/C/z.lua.vd',
+                                               'scripts/A/x.lua': 'scripts/C/z.lua', 'scripts/A/': 'scripts/C/'})
+
+    def test_manifest_needs_controller_for_script(self):
+        manifest = os.path.join(self.tmp, 'manifest.json')
+        Path(manifest).write_text('{"base": "b-1.0.0.omp", "output": "o-1.0.1.omp", "version": "1.0.1",'
+                                  ' "renames": [{"kind": "script", "old": "onInit", "new": "onStart"}]}',
+                                  encoding='utf-8')
+        with self.assertRaisesRegex(omplib.OmpError, 'script rename needs controller'):
+            omp.read_manifest(manifest)
+
+    def test_build_and_diff_with_script_rename(self):
+        _set_script(self.p, 'Gate1', 'restIn', 'CLU221000001->onInit()\n')
+        _with_table_source(self.p)
+        base = fixture.make_omp(self.p, os.path.join(self.tmp, 'base-1.0.0.omp'))
+        manifest = os.path.join(self.tmp, 'manifest.json')
+        Path(manifest).write_text(
+            '{"base": "base-1.0.0.omp", "output": "out-1.0.1.omp", "version": "1.0.1",'
+            ' "renames": [{"kind": "script", "controller": "CLU221000001", "old": "onInit", "new": "onStart"},'
+            '             {"kind": "controller", "old": "CLU221000001", "new": "CLU_MAIN"}]}', encoding='utf-8')
+        self.assertEqual(omp.main(['omp', 'build', manifest, '--no-transpile']), 0)
+        out = os.path.join(self.tmp, 'out-1.0.1-draft.omp')
+        with zipfile.ZipFile(out) as z:
+            names = z.namelist()
+            self.assertEqual(z.read('scripts/Gate1/restIn.lua'), b'CLU_MAIN->onStart()\n')
+        self.assertIn('scripts/CLU_MAIN/onStart.lua', names)
+        self.assertIn('scripts/CLU_MAIN/onStart.lua.vd', names)
+        self.assertFalse(any('onInit' in n or 'CLU221000001' in n for n in names))
+        self.assertEqual(omp.main(['omp', 'diff', base, out, '--manifest', manifest]), 0)
+
+
+class ContainerReferenceTest(unittest.TestCase):
+    def test_object_reference_through_a_container_is_refused(self):
+        tmp = fixture.tempdir(self)
+        p = fixture.project_copy(tmp)
+        _set_script(p, 'CLU221000001', 'onInit', 'System->lamp_kitchen->SwitchOn(0)\n')
+        with self.assertRaisesRegex(omplib.OmpError, 'container System'):
+            ompedit.rename_object(p, 'lamp_kitchen', 'lamp_main')
+        self.assertIn('<name>lamp_kitchen</name>', omplib.read_model(p))
+
+
+class ScriptRenameReviewTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = fixture.tempdir(self)
+        self.p = fixture.project_copy(self.tmp)
+
+    def test_plain_lua_reference_on_same_controller_is_refused(self):
+        for src in ('onInit()\n', 'local ok = pcall(DIM0001.add_event, DIM0001, 0, onInit)\n'):
+            _set_script(self.p, 'CLU221000001', 'onInit', src)
+            with self.assertRaisesRegex(omplib.OmpError, 'plain Lua'):
+                ompedit.rename_script(self.p, 'CLU221000001', 'onInit', 'onStart')
+
+    def test_name_in_comment_string_or_other_controller_is_allowed(self):
+        _set_script(self.p, 'CLU221000001', 'onInit', '-- onInit()\nlocal FN = "onInit"\nx.onInit = 1\n')
+        _set_script(self.p, 'Gate1', 'restIn', 'local onInit = 1\n')
+        ompedit.rename_script(self.p, 'CLU221000001', 'onInit', 'onStart')
+
+    def test_case_only_rename_is_allowed(self):
+        changed = ompedit.rename_script(self.p, 'Gate1', 'restIn', 'RestIn')
+        self.assertEqual(changed, [])
+        self.assertEqual(sorted(os.listdir(os.path.join(self.p, 'scripts', 'Gate1'))), ['RestIn.lua', 'RestIn.lua.vd'])
+        self.assertEqual(omplib.script_names(omplib.read_model(self.p), 'Gate1'), ['RestIn'])
+
+    def test_moves_match_only_the_script_files(self):
+        moves = omp.folder_moves([{'kind': 'script', 'controller': 'A', 'old': 'x', 'new': 'y'}])
+        self.assertEqual(omplib._moved('scripts/A/x.lua.bak', moves), 'scripts/A/x.lua.bak')
+        self.assertEqual(omplib._moved('scripts/A/x.lua', moves), 'scripts/A/y.lua')
+        self.assertEqual(omplib._moved('scripts/A/x.lua.vd', moves), 'scripts/A/y.lua.vd')
+        self.assertEqual(omplib._moved('scripts/A/z.lua', {'scripts/A/': 'scripts/B/'}), 'scripts/B/z.lua')
+
+    def test_script_named_like_an_object_of_another_controller(self):
+        path = os.path.join(self.p, 'system.xml')
+        fixture.write_exact(path, fixture.read_exact(path).replace('<name>listener_in</name>', '<name>onInit</name>'))
+        _set_script(self.p, 'Gate1', 'restIn', 'local body = Gate1->onInit->RequestBody\n')
+        base = fixture.make_omp(self.p, os.path.join(self.tmp, 'base-1.0.0.omp'))
+        manifest = os.path.join(self.tmp, 'manifest.json')
+        Path(manifest).write_text(
+            '{"base": "base-1.0.0.omp", "output": "out-1.0.1.omp", "version": "1.0.1",'
+            ' "renames": [{"kind": "script", "controller": "CLU221000001", "old": "onInit", "new": "onStart"}]}',
+            encoding='utf-8')
+        self.assertEqual(omp.main(['omp', 'build', manifest, '--no-transpile']), 0)
+        out = os.path.join(self.tmp, 'out-1.0.1-draft.omp')
+        self.assertEqual(omp.main(['omp', 'diff', base, out, '--manifest', manifest]), 0)
+
+
 if __name__ == '__main__':
     unittest.main()

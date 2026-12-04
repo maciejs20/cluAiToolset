@@ -119,6 +119,15 @@ REQUIRED = [
     ('draft build line', '02-project-package.md', r'`build: DRAFT <file>`'),
     ('Wi-Fi device Gate-class', '01-platform.md', r'OM treats it as a Gate-class controller'),
     ('log level recommendation', '09-diagnostics.md', r'The toolset recommends no level'),
+    ('script rename rule', '02-project-package.md', r'`<controller>-><old>\(` changed to `<controller>-><new>\(`'),
+    ('script rename keeps TABLE values', '02-project-package.md', r'TABLE values are not changed \(from OM code\)'),
+    ('script rename only calls', '02-project-package.md', r'since OM changes only calls'),
+    ('OM rename kinds', '02-project-package.md', r'OM has these renames \(from OM code\)'),
+    ('folder reference refused', '02-project-package.md', r'the toolset refuses an object\s+rename when such'),
+    ('no user feature rename', '02-project-package.md', r'OM has no rename of a user feature'),
+    ('script rename plain Lua refused', '02-project-package.md', r'uses `<old>` as plain Lua code'),
+    ('tree folder rename bare name', '02-project-package.md', r'replaces the bare `<old folder>` everywhere'),
+    ('OM leaves old script files', '02-project-package.md', r'deletes no old file'),
 ]
 
 EXAMPLE_SERIALS = {'CLU221000001', 'CLU521000001'}   # the only controller serials the docs may show

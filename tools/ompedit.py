@@ -5,6 +5,9 @@ These edits follow what Object Manager itself does (from OM code, rename actions
   "<controller>-><old>->" with "<controller>-><new>->", in both cases only where the character before the match is
   not a letter or digit, in the Lua text of every script, in every event command and in the initial values of
   TABLE features. The tree node and the object definition get the new name; a controller's script folder is moved.
+- Renaming a script of a controller replaces "<controller>-><old>(" with "<controller>-><new>(" by the same rule in
+  the Lua text of every script and in every event command, not in TABLE values; the tree node and the Script
+  definition get the new name and the files scripts/<controller>/<old>.lua and .lua.vd are renamed.
 - A new timer is a copy of an existing timer definition of the project (same controller kind and interface version)
   with fresh XStream ids, the target controller reference, no event commands, the given Time and Mode, a technical
   name "TIM" + 4 random digits that no object of the project uses and existsOnCLU false; it goes into the
@@ -17,7 +20,7 @@ marked as edited by hand and its Lua text is changed (OM keeps the old diagram a
 
 Every edit goes through omplib.write_model with the exact ranges it changed; any reference to the old name left in
 system.xml afterwards fails the edit. Public functions: rename_controller, rename_object, add_timer, om_replace,
-rename_summary, renamed_event_keys. Errors are raised as omplib.OmpError.
+rename_script, rename_summary, renamed_event_keys. Errors are raised as omplib.OmpError.
 """
 import os
 import random
@@ -69,12 +72,14 @@ def _escaped_spans(text, regex, old, new):
     return spans
 
 
-def _reference_spans(text, old, new):
-    """Spans of event command strings and TABLE initial values that refer to old."""
+def _reference_spans(text, old, new, tables=True):
+    """Spans of event command strings and (when tables) TABLE initial values that refer to old."""
     spans = []
     for block in re.finditer(r'<commands class="linked-list" id="\d+">(.*?)</commands>', text, re.S):
         for s in _escaped_spans(block.group(1), r'<string>([^<]*)</string>', old, new):
             spans.append((block.start(1) + s[0], block.start(1) + s[1], s[2]))
+    if not tables:
+        return spans
     table = (r'<EmbeddedFeature id="\d+">(?:(?!</EmbeddedFeature>).)*?<paramType>TABLE</paramType>'
              r'(?:(?!</EmbeddedFeature>).)*?<initValue>([^<]*)</initValue>')
     spans += _escaped_spans(text, table, old, new)
@@ -131,20 +136,18 @@ def _check_suffix_names(project_dir, text, old_ref):
     """Refuses when old_ref follows "_" anywhere in system.xml or a script: the OM rule would also rewrite the end of
     that other name (MAIN-> inside CLU_MAIN->)."""
     rx = re.compile(r'(?<=_)' + re.escape(old_ref))
-    sources = [unescape(text, {'&quot;': '"'})]
-    for p in sorted(Path(project_dir, 'scripts').rglob('*.lua')):
-        sources.append(p.read_text(encoding='utf-8'))
-    if any(rx.search(s) for s in sources):
+    if any(rx.search(s) for s in _sources(project_dir, text)):
         raise omplib.OmpError(f'{old_ref} is also the end of another name after "_"; the rename would change that '
                               'name too; rename the other name first or choose another order')
 
 
-def _rewrite(project_dir, text, name_spans, old_ref, new_ref, convert_visual):
-    """Writes the name spans plus every reference change old_ref -> new_ref in system.xml and scripts; returns the
-    changed script paths (relative, with '/')."""
+def _rewrite(project_dir, text, name_spans, old_ref, new_ref, convert_visual, tables=True):
+    """Writes the name spans plus every reference change old_ref -> new_ref in system.xml and scripts (TABLE values
+    only when tables); returns the changed script paths (relative, with '/')."""
     _check_suffix_names(project_dir, text, old_ref)
     files, flags = _script_changes(project_dir, text, old_ref, new_ref, convert_visual)
-    new_text, edits = _apply_spans(text, name_spans + _reference_spans(text, old_ref, new_ref) + flags)
+    refs = _reference_spans(text, old_ref, new_ref, tables)
+    new_text, edits = _apply_spans(text, name_spans + refs + flags)
     left = _left_references(new_text, old_ref)
     if left:
         raise omplib.OmpError(f'{left} references to {old_ref} would stay in system.xml (not an event command or a '
@@ -164,12 +167,13 @@ def _name_span(text, start, end, name):
     return m.start(1), m.end(1)
 
 
-def _check_new_name(project_dir, text, clu_name, new):
+def _check_new_name(project_dir, text, clu_name, new, own=None):
     """New object or controller name: format, reserved words, unused in the project (without regard to case), not a
-    feature or method of the controller (from OM code)."""
+    feature or method of the controller (from OM code). own: the current name; a new name differing from it only in
+    case is not checked against the names in use (they hold the item itself)."""
     import interfaces
     omplib._check_name(new, 'object')
-    if omplib._name_taken(project_dir, text, new):
+    if (own is None or own.lower() != new.lower()) and omplib._name_taken(project_dir, text, new):
         raise omplib.OmpError(f'name {new} already used in the project (names are compared without regard to case)')
     gm = interfaces.controller(interfaces.load(project_dir), clu_name,
                                omplib.controller(text, clu_name)['name_on_clu'])
@@ -211,12 +215,92 @@ def rename_object(project_dir, obj, new, convert_visual=False):
                               'rename_controller)')
     ctrl = omplib.object_controller(project_dir, obj)
     _check_new_name(project_dir, text, ctrl, new)
+    _check_container_refs(project_dir, text, obj)
     head = heads[0]
     def_span = _name_span(text, head.start(), head.end(), obj)
     node = _tree_node_of(text, obj)
     tree_span = _name_span(text, node[0], node[0] + 200, obj)
     spans = [def_span + (new,), tree_span + (new,)]
     return _rewrite(project_dir, text, spans, f'{ctrl}->{obj}->', f'{ctrl}->{new}->', convert_visual)
+
+
+def _sources(project_dir, text):
+    """Unescaped system.xml followed by the text of every script file of the project."""
+    out = [unescape(text, {'&quot;': '"'})]
+    for p in sorted(Path(project_dir, 'scripts').rglob('*.lua')):
+        out.append(p.read_text(encoding='utf-8'))
+    return out
+
+
+def _check_container_refs(project_dir, text, obj):
+    """Refuses a rename of obj when "<container>->obj->" (a tree folder of type CONTAINER) appears anywhere: OM
+    rewrites that form too for a module IO (from OM code), this module does not."""
+    names = []
+    for m in re.finditer(r'<TreeObject id="\d+">\s*<name>([^<]+)</name>', text):
+        if omplib._own_type(text, m.start(), omplib.element_span(text, m.start(), 'TreeObject')) == 'CONTAINER':
+            names.append(m.group(1))
+    sources = _sources(project_dir, text)
+    for n in names:
+        rx = re.compile(r'(?<![0-9A-Za-z])' + re.escape(f'{n}->{obj}->'))
+        if any(rx.search(s) for s in sources):
+            raise omplib.OmpError(f'{obj} is referred to through the container {n} ({n}->{obj}->); rename it in OM')
+
+
+def _script_node(text, ctrl, name):
+    """(tree name span, Script name span) of script name in the script folder of controller ctrl."""
+    folder = omplib._script_folder(text, ctrl)
+    pat = (r'<TreeObject id="\d+">\s*<name>(' + re.escape(name) + r')</name>\s*<parent reference="\d+"/>\s*'
+           r'<children id="\d+"/>\s*<type>SCRIPT</type>\s*<id>\d+</id>\s*<specificObject class="Script" id="\d+">\s*'
+           r'<name>(' + re.escape(name) + r')</name>')
+    m = re.compile(pat).search(text, *folder) if folder else None
+    if m is None:
+        raise omplib.OmpError(f'{ctrl}: no script {name} with its definition in the script folder')
+    return m.span(1), m.span(2)
+
+
+def _check_plain_lua(project_dir, ctrl, name):
+    """Refuses when a script of controller ctrl uses name as plain Lua code (a direct call name(...) or the function
+    passed as an event handler): OM renames only "<ctrl>-><name>(" and the generated global function changes its
+    name (design decision; OM does not check this). Comments and strings do not count."""
+    import oml_lint
+    rx = re.compile(r'(?<![\w.:>])' + re.escape(name) + r'\b')
+    for p in sorted(Path(project_dir, 'scripts', ctrl).glob('*.lua')):
+        state = ''
+        for n, line in enumerate(p.read_text(encoding='utf-8').split('\n'), 1):
+            code, _comment, state = oml_lint.split_code_comment(line, state)
+            if rx.search(oml_lint.strip_strings(code)):
+                raise omplib.OmpError(f'{ctrl}/{p.stem}:{n} uses {name} as plain Lua; OM would not change it; '
+                                      'change it first')
+
+
+def _check_calls_only(project_dir, text, ref):
+    """Refuses when ref ("<controller>-><script>") appears without "(" right after it: OM changes only calls."""
+    rx = re.compile(r'(?<![0-9A-Za-z])' + re.escape(ref) + r'(?![(0-9A-Za-z_])')
+    if any(rx.search(s) for s in _sources(project_dir, text)):
+        raise omplib.OmpError(f'{ref} is not followed by "(" somewhere; OM would not change it; change it first')
+
+
+def rename_script(project_dir, ctrl, old, new, convert_visual=False):
+    """Renames script old of controller ctrl to new: tree node and Script definition name, the files
+    scripts/<ctrl>/<old>.lua and .lua.vd, and every "<ctrl>-><old>(" in scripts and event commands (OM rule; TABLE
+    values are not changed, as in OM, so one that refers to the script is a leftover and refused). Returns the
+    changed script paths under their new names."""
+    text = omplib.read_model(project_dir)
+    omplib.controller(text, ctrl)
+    if old not in omplib.script_names(text, ctrl):
+        raise omplib.OmpError(f'{ctrl}: no script {old}')
+    tree, script = _script_node(text, ctrl, old)
+    _check_new_name(project_dir, text, ctrl, new, own=old)
+    _check_calls_only(project_dir, text, f'{ctrl}->{old}')
+    _check_plain_lua(project_dir, ctrl, old)
+    spans = [tree + (new,), script + (new,)]
+    changed = _rewrite(project_dir, text, spans, f'{ctrl}->{old}(', f'{ctrl}->{new}(', convert_visual, tables=False)
+    folder = os.path.join(project_dir, 'scripts', ctrl)
+    for ext in ('.lua', '.lua.vd'):
+        if os.path.isfile(os.path.join(folder, old + ext)):
+            os.rename(os.path.join(folder, old + ext), os.path.join(folder, new + ext))
+    mine = f'scripts/{ctrl}/{old}.lua'
+    return sorted(f'scripts/{ctrl}/{new}.lua' if p == mine else p for p in changed)
 
 
 # ---------------------------------------------------------------- timers
@@ -340,25 +424,63 @@ def _rename_key(key, old, new):
     return new + key[len(old):] if key.startswith(old + '.') else key
 
 
+def _move_paths(s, moves):
+    """Renames the paths of summary s in files and hashes: exact paths of moves {old: new}, or a folder prefix when
+    the key ends in '/'."""
+    def moved(p):
+        for a, b in moves.items():
+            if p == a or (a.endswith('/') and p.startswith(a)):
+                return b + p[len(a):]
+        return p
+    s['files'] = sorted(moved(f) for f in s['files'])
+    s['hashes'] = {moved(k): v for k, v in s['hashes'].items()}
+
+
+def _rename_tree_name(s, old, new):
+    """Renames one tree object old to new in the object names of summary s: old stays when name_counts shows another
+    tree object with that name (a script named like an object of another controller)."""
+    counts = s.setdefault('name_counts', {})
+    left = counts.get(old, 1) - 1
+    if left > 0:
+        counts[old] = left
+    else:
+        counts.pop(old, None)
+    counts[new] = counts.get(new, 0) + 1
+    s['objects'] = sorted({o for o in s['objects'] if o != old or left > 0} | {new})
+
+
+def _summary_script_rename(s, r):
+    """Applies script rename r (controller, old, new) to summary s in place."""
+    ctrl, old, new = r['controller'], r['old'], r['new']
+    if ctrl in s['controllers']:
+        c = s['controllers'][ctrl]
+        c['scripts'] = sorted(new if x == old else x for x in c['scripts'])
+    _rename_tree_name(s, old, new)
+    _move_paths(s, {f'scripts/{ctrl}/{old}{ext}': f'scripts/{ctrl}/{new}{ext}' for ext in ('.lua', '.lua.vd')})
+    s['events'] = {k: [om_replace(c, f'{ctrl}->{old}(', f'{ctrl}->{new}(') for c in v]
+                   for k, v in s['events'].items()}
+
+
 def rename_summary(summary, renames):
-    """Copy of an omplib.summarize result as it must look after the renames (list of dicts: controller old/new, or
-    object old/new with controller): names, keys, file paths and references in event commands and property values.
-    File hashes of renamed script folders move with the files; content changes are checked by the caller."""
+    """Copy of an omplib.summarize result as it must look after the renames (list of dicts: controller old/new,
+    object old/new with controller, or script old/new with controller): names, keys, file paths and references in
+    event commands and property values. File hashes of renamed scripts and script folders move with the files;
+    content changes are checked by the caller."""
     import copy
     s = copy.deepcopy(summary)
     for r in renames:
         old, new = r['old'], r['new']
+        if r.get('kind') == 'script':
+            _summary_script_rename(s, r)
+            continue
         if r.get('kind') == 'controller':
             ref_old, ref_new = old + '->', new + '->'
             if old in s['controllers']:
                 s['controllers'][new] = s['controllers'].pop(old)
-            pre_old, pre_new = f'scripts/{old}/', f'scripts/{new}/'
-            s['files'] = sorted(pre_new + f[len(pre_old):] if f.startswith(pre_old) else f for f in s['files'])
-            s['hashes'] = {(pre_new + k[len(pre_old):] if k.startswith(pre_old) else k): v
-                           for k, v in s['hashes'].items()}
+            _move_paths(s, {f'scripts/{old}/': f'scripts/{new}/'})
         else:
             ref_old, ref_new = f'{r["controller"]}->{old}->', f'{r["controller"]}->{new}->'
-        s['objects'] = sorted(new if o == old else o for o in s['objects'])
+        _rename_tree_name(s, old, new)
         s['events'] = {_rename_key(k, old, new): [om_replace(c, ref_old, ref_new) for c in v]
                        for k, v in s['events'].items()}
         s['properties'] = {_rename_key(k, old, new): om_replace(v, ref_old, ref_new)
@@ -374,8 +496,9 @@ def renamed_event_keys(summary, renames, section='events'):
     for r in renames:
         empty = {'events': {}, 'properties': {}, 'objects': [], 'files': [], 'hashes': {}, 'controllers': {}}
         one = rename_summary({**empty, section: values}, [r])[section]
-        old_by_new = {_rename_key(k, r['old'], r['new']): v for k, v in values.items()}
-        keys = {_rename_key(k, r['old'], r['new']) for k in keys}
+        rk = (lambda k: k) if r.get('kind') == 'script' else (lambda k: _rename_key(k, r['old'], r['new']))
+        old_by_new = {rk(k): v for k, v in values.items()}
+        keys = {rk(k) for k in keys}
         keys |= {k for k, v in one.items() if old_by_new.get(k) != v}
         values = one
     return sorted(keys)

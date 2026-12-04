@@ -54,8 +54,8 @@ wrócić do starszej wersji. Po wysłaniu sterownik zapisuje w swoim logu numer 
 - **Twoje dane.** Plik projektu zawiera klucz zabezpieczający Twoją instalację. Nie wysyłaj go obcym i nie wrzucaj
   do internetu.
 - **Czego Claude nie zrobi sam.** Nowych modułów i obiektów (np. termostat, czujnik obecności) oraz usuwania
-  czegokolwiek z projektu – to robisz w Object Managerze według instrukcji od Claude. Zmianę nazw sterowników
-  i obiektów oraz nowe timery Claude zrobi sam, gdy o to poprosisz.
+  czegokolwiek z projektu – to robisz w Object Managerze według instrukcji od Claude. Zmianę nazw sterowników,
+  obiektów i skryptów oraz nowe timery Claude zrobi sam, gdy o to poprosisz.
 
 ## Dla Claude
 

@@ -96,7 +96,7 @@ checks the ones a program can check.
     | Name of | Must differ from |
     |---|---|
     | user feature | other user features, built-in features and script parameters of the same controller; every tree object of the project (all ci) |
-    | script | built-in and user features (ci), methods (method name in lower case), virtual objects and IO (cs) and scripts (ci) of its controller; the controller name (cs) |
+    | script (new or rename) | built-in and user features (ci), methods (method name in lower case), virtual objects and IO (cs) and scripts (ci) of its controller; the controller name (cs) |
     | virtual object (rename) | features and methods (ci) and objects (cs) of its controller; the controller name |
     | IO object, controller | features and methods of its controller; every tree object of the project (cs) |
     | script parameter | other parameters of the script and built-in or user features of the controller (cs) |

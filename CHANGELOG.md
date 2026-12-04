@@ -2,6 +2,30 @@
 
 All notable changes of cluAiToolset. Format: Keep a Changelog; versions: SemVer.
 
+## [0.4.4] - 2026-12-04
+
+### Added
+
+- Script rename: `ompedit.rename_script(project, controller, old, new, convert_visual)` and the manifest rename kind
+  `script` (with `controller`). It renames the tree node and the `Script` definition and changes
+  `<controller>-><old>(` to `<controller>-><new>(` in every script and event command, not in TABLE values (OM's
+  rule, from OM code). It also renames the files `.lua` and `.lua.vd` (design decision; OM writes the new files at
+  save and leaves the old ones). A change of case only is allowed, as in OM. Refused when `<controller>-><old>`
+  appears without `(` after it or when a script of the same controller uses `<old>` as plain Lua code (direct call,
+  event handler), which OM does not check (design decision). `omp.py build` and `omp.py diff --manifest` follow the
+  renamed files (package entry moves, summary), so a renamed script is not reported as removed, also when an object
+  of another controller has the same name (the summary counts tree objects per name, `name_counts`).
+- `docs/02-project-package.md` lists every rename OM has (from OM code): controller, script, virtual object, module
+  IO, tree folder and module move. Tree folder renames and module moves stay in OM (op. 2026-12-04); OM has no user
+  feature rename.
+
+### Fixed
+
+- Object rename: a reference through a tree folder (`<folder>-><object>->`), which OM also changes for a module IO,
+  was left unchanged; such a rename is now refused.
+- Package entry moves match a folder prefix (ending in `/`) or a whole entry name, never a longer name that starts
+  with a moved file's name.
+
 ## [0.4.3] - 2026-12-04
 
 ### Added
