@@ -70,7 +70,7 @@ REQUIRED = [
      r'Every package must\s+set the flag\s+of each controller it changes'),
     ('project key secret', '11-safety.md', r'`keyBytes`, `ivBytes`'),
     ('never overwrite omp', '11-safety.md', r'Never overwrite an `\.omp` file'),
-    ('version in package name', '07-workflow.md', r'MINOR for new functions, PATCH for fixes'),
+    ('version in package name', '07-workflow.md', r'the next PATCH; MAJOR or MINOR only when the operator ordered it'),
     ('build result lines', '07-workflow.md', r'matches manifest'),
     ('console read-only', '09-diagnostics.md', r'Use only read commands'),
     ('no FTP', '09-diagnostics.md', r'Starting FTP hung a\s+production controller'),

@@ -93,8 +93,8 @@ refuse anything else. The OM rules per kind of name are in
 ## Building a new package
 
 Never modify the input package and never overwrite an existing package. Every change becomes a new file
-`projekt-<x.y.z>.omp` with the next version number: MINOR for new functions, PATCH for fixes, MAJOR only when the
-operator orders it. The build is described by a manifest (JSON) kept with the change:
+`projekt-<x.y.z>.omp` with the next version number. MAJOR and MINOR change only when the operator orders it;
+otherwise every package, new functions included, raises only PATCH (design decision, op. 2026-12-04). The build is described by a manifest (JSON) kept with the change:
 
 ```json
 {

@@ -68,7 +68,7 @@ Write down, before coding:
   toolset cannot do it; the toolset itself sets scripts, user features, object property values and event commands
   (`set_event_commands`, at most 4 commands per event, the OM editor limit, from OM code), renames controllers and
   objects and adds timers ([02-project-package.md](02-project-package.md#supported-edits));
-- the version number: MINOR for new functions, PATCH for fixes;
+- the version number: the next PATCH; MAJOR or MINOR only when the operator ordered it (op. 2026-12-04);
 - the expected log lines that prove the change works on the device.
 
 ## 5. Write the code

@@ -2,10 +2,12 @@
 
 All notable changes of cluAiToolset. Format: Keep a Changelog; versions: SemVer.
 
-## [0.5.0] - 2026-12-04
+## [0.4.2] - 2026-12-04
 
 ### Changed
 
+- Package versions: MAJOR and MINOR change only on the operator's order; otherwise only PATCH is raised, also for
+  new functions (op. 2026-12-04).
 - House folder layout (op. 2026-12-04): the folder Claude is started in, no fixed path; the toolset writes only into
   a flat `working/` with one `CHANGELOG.md` and the versioned packages. Work files live in a temporary directory.
 

@@ -78,7 +78,8 @@ Read `<toolset>/docs/07-workflow.md` (the process), `03-oml-generator.md`, `04-w
 4. Object Manager refuses a send only when an OML line cannot be translated (from OM code, confirmed on device); it
    has no Lua parser, so a plain Lua error is sent and fails on the controller. Every change is checked with the real
    generator and `luac` before hand-over: `commented_code_lines=0` and `syntax_errors=0`.
-5. The result is always a new package `projekt-<x.y.z>.omp` with the next version, built with
+5. The result is always a new package `projekt-<x.y.z>.omp` with the next PATCH version
+   (MAJOR or MINOR only on the user's order, op. 2026-12-04), built with
    `python3 -I <toolset>/tools/omp.py build <manifest> --om-home <OM dir>`. Never overwrite an `.omp` file, never hand
    over loose script files. The build must report `send flag: set on <every changed controller>`,
    `diff: removed=0 ... (matches manifest)` and `build: OK` (`build: DRAFT` is never handed over). Without the send
