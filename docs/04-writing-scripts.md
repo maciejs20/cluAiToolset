@@ -105,6 +105,9 @@ plog("panel=" .. tostring(panel) .. " other=" .. tostring(other) .. " -> " .. to
 
 ## Logging
 
+- Each script keeps its own local `plog`/`pdebug` helpers. A shared log script per controller with one-line
+  wrappers was built and measured on the real generator output: about 1 % less generated code on a main CLU and none on a Gate, for a change of
+  almost every script, so it is not used (design decision, op. 2026-12-04).
 - `local FN = "<script name>"`; `plog(msg)` writes `logInfo(FN .. ": " .. msg)` when `LOG_LEVEL >= 1`; `pdebug`
   writes diagnostics when `LOG_LEVEL >= 2`. `LOG_LEVEL` is a constant in the file, not a user feature.
 - Log what was done and every validation failure. Do not log idle cycles: a periodic summary only when something

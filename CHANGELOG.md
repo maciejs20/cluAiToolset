@@ -2,6 +2,18 @@
 
 All notable changes of cluAiToolset. Format: Keep a Changelog; versions: SemVer.
 
+## [0.4.7] - 2026-12-04
+
+### Added
+
+- `docs/02-project-package.md` documents the `"params"` key of a new script entry in the manifest (already supported by
+  `add_script`, undocumented until now) and that an empty default gives no `if p == nil` block; required fact.
+
+### Changed
+
+- `docs/04-writing-scripts.md`: local `plog`/`pdebug` helpers stay; a shared log script per controller was built
+  and measured (about 1 % less code on a main CLU, none on a Gate) and rejected (op. 2026-12-04); required fact.
+
 ## [0.4.6] - 2026-12-04
 
 ### Changed

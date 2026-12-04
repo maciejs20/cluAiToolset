@@ -137,6 +137,11 @@ described by a manifest (JSON) kept with the change:
 }
 ```
 
+A new script entry may carry `"params"`: a list of `{"name", "type" (NUMBER or STRING, default NUMBER),
+"default"}` in call order. An omitted `"default"` becomes `0` (NUMBER) or `default` (STRING); only an explicit
+`""` gives no `if p == nil` block in the generated function (from OM code, see
+[03-oml-generator.md](03-oml-generator.md)).
+
 Optional keys: `"renames"` (list of `{"kind": "controller" | "object" | "script", "old", "new"}`, a script rename
 also with `"controller"`, its name at that point; applied first and in order; the other entries use the new names),
 `"timers"` (list of `{"controller", "name", "time_ms", "mode"}`, applied after the renames) and
