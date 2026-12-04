@@ -99,8 +99,8 @@ Read `<toolset>/docs/07-workflow.md` (the process), `03-oml-generator.md`, `04-w
    when
    something is not known. A verified fact outweighs a rule built on a premise the fact disproves.
 9. Script headers are short (name, purpose, invocation, features); no change history or decision list in a script,
-   only in `working/<project>/CHANGELOG.md`, because comments reach the controller's `user.lua` (confirmed in
-   snapshot) and take space there (op. 2026-12-04). Remove an old history block from every script you change.
+   only in `working/<project>/CHANGELOG.md`, because comments reach the controller's `user.lua`
+   (confirmed in snapshot) and take space there (op. 2026-12-04). Remove an old history block from every script you change.
 10. Logic reacts to events; never add a timer that runs a script every few seconds. Delays are checked at the next
     event or in an existing slow group (`04-writing-scripts.md`, events before polling).
 11. Record the user's decisions with their date in `working/<project>/CHANGELOG.md`. When the
