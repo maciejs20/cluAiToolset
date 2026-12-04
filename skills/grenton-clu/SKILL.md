@@ -108,6 +108,9 @@ Read `<toolset>/docs/07-workflow.md` (the process), `03-oml-generator.md`, `04-w
    `onInit` scripts; `oml_lint.py`.
 5. Test on the PC: generator, `check_generated.py`, tests of the generated Lua with `tools/harness/stubs.lua`.
 6. Build with the manifest; `omp.py diff <previous> <new>`.
+6a. Independent review by a separate subagent with only the material (request, manifest, sources, generated Lua,
+   build and diff output, `10-checklist.md`; never the project key); fix findings, rebuild, record the result
+   (`07-workflow.md`, step 7a).
 7. Add the version's entry at the top of `working/CHANGELOG.md` for the user in their language (what changed, Object Manager steps click by click,
    what to send, how to tell it works); the Object Manager steps are File > Open project ("Plik > Otwórz projekt")
    and "Send all" ("Wyślij wszystko"); give the user a short summary in the chat.

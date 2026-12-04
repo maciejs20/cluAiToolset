@@ -96,17 +96,38 @@ def cmd_diff(args):
     return 1 if d['removed'] else 0
 
 
+def folder_moves(renames):
+    """{'scripts/<original>/': 'scripts/<final>/'} for the controller renames in order (A to B then B to C gives A to
+    C); a controller renamed back to its own name is left out."""
+    final = {}
+    for r in renames:
+        if r['kind'] != 'controller':
+            continue
+        hit = [k for k, v in final.items() if v == r['old']]
+        for k in hit:
+            final[k] = r['new']
+        if not hit:
+            final[r['old']] = r['new']
+    return {f'scripts/{k}/': f'scripts/{v}/' for k, v in final.items() if k != v}
+
+
 def _renamed_summary(project_dir, renames):
     """Summary of project_dir with the renames of a manifest applied in order (object renames name their controller
     as it is called at that point)."""
-    current = {}
+    current = {}          # original controller name to its name at this point
+    original = {}         # object name at this point to its name in project_dir
     summary = omplib.summarize(project_dir)
     for r in renames:
         r = dict(r)
         if r['kind'] == 'controller':
-            current[r['old']] = r['new']
+            hit = [k for k, v in current.items() if v == r['old']]
+            for k in hit:
+                current[k] = r['new']
+            if not hit:
+                current[r['old']] = r['new']
         else:
-            owner = omplib.object_controller(project_dir, r['old'])
+            owner = omplib.object_controller(project_dir, original.get(r['old'], r['old']))
+            original[r['new']] = original.pop(r['old'], r['old'])
             r['controller'] = current.get(owner, owner)
         summary = ompedit.rename_summary(summary, [r])
     return summary
@@ -243,10 +264,12 @@ def touched_controllers(m, work):
     for r in m.get('renames', []):
         names.add(r['new'] if r['kind'] == 'controller' else r['controller'])
     names |= {p.split('/')[1] for p in m.get('_rename_files', [])}
-    for key in m.get('_rename_events', []):
+    for key in m.get('_rename_events', []) + m.get('_rename_props', []):
         owner = key.split('.')[0]
         names.add(owner if owner in ctrls else omplib.object_controller(work, owner))
-    return sorted(names)
+    # an object renamed between two renames of its controller names a controller that no longer exists; the final
+    # controller is in the set through its own rename
+    return sorted(names & ctrls)
 
 
 def _event_change(e, base_events):
@@ -293,7 +316,9 @@ def verify_diff(before, after, m):
     changed = changed | {_event_change(e, before.get('events', {})) for e in m.get('events', [])
                          if before.get('events', {}).get(e['object'] + '.' + e['event'], []) != e['commands']}
     # the send flag of a touched controller may change from false to true, nothing else
-    flags = {x for x in d['changed'] if x.startswith('controller ') and x.endswith('send flag: false -> true')}
+    touched = set(m.get('_touched', []))
+    flags = {x for x in d['changed'] if x.startswith('controller ') and x.endswith('send flag: false -> true')
+             and x.split()[1] in touched}
     if flags:
         flags = flags | {'content system.xml'}
     changed = changed | flags
@@ -355,6 +380,7 @@ def cmd_build(args):
         before = omplib.summarize(work)
         apply_manifest(m, work)
         m['_rename_events'] = ompedit.renamed_event_keys(before, m.get('renames', []))
+        m['_rename_props'] = ompedit.renamed_event_keys(before, m.get('renames', []), 'properties')
         for name in touched_controllers(m, work):
             omplib.mark_dirty(work, name)
         strict = {(s['controller'], s['name']) for s in m.get('scripts', [])}
@@ -366,6 +392,7 @@ def cmd_build(args):
             return 1
         if not m.get('version_check'):
             print('WARN no version_check: the controllers will not log the package version')
+        m['_touched'] = touched_controllers(m, work)
         d = verify_diff(before, omplib.summarize(work), m)
         for name in touched_controllers(m, work):
             if not omplib.is_dirty(work, name):
@@ -380,9 +407,7 @@ def cmd_build(args):
             if os.path.exists(m['output']):
                 raise omplib.OmpError(f'output exists, refusing to overwrite: {m["output"]}')
             print('transpile: SKIPPED (--no-transpile); DRAFT package, not for delivery')
-        moves = {f'scripts/{r["old"]}/': f'scripts/{r["new"]}/' for r in m.get('renames', [])
-                 if r['kind'] == 'controller'}
-        res = omplib.pack(m['base'], work, m['output'], moves=moves)
+        res = omplib.pack(m['base'], work, m['output'], moves=folder_moves(m.get('renames', [])))
         print(f'pack: changed={len(res["changed"])} added={len(res["added"])} removed={len(res["removed"])}')
         try:
             _verify_package(m['output'], work)

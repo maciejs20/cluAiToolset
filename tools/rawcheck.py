@@ -173,8 +173,9 @@ def check(project_dir):
         return ['system-gm.json lists no controllers: the indexes of RAW-ALLOWED scripts cannot be checked'], [], []
     features = {name: {f[0] for f in c['features']} for name, c in omplib.summarize(project_dir)['controllers'].items()}
     errors, warns, oks = [], [], []
+    techs = {c['name']: c['name_on_clu'] for c in omplib.controllers(omplib.read_model(project_dir))}
     for clu, name, text in scripts:
-        gm_ctrl = interfaces.controller(gm_all, clu)
+        gm_ctrl = interfaces.controller(gm_all, clu, techs.get(clu))
         if gm_ctrl is None:
             errors.append(f'{clu}/{name}: controller not in system-gm.json; indexes cannot be checked')
             continue

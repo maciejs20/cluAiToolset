@@ -116,6 +116,7 @@ def _pack_to(base_omp, workdir, out_path, moves):
     with zipfile.ZipFile(base_omp) as zin, zipfile.ZipFile(out_path, 'w') as zout:
         for info in zin.infolist():
             name = _moved(info.filename, moves)
+            src = info
             if name != info.filename:
                 info = _renamed_info(info, name)
             seen.add(name.rstrip('/'))
@@ -127,7 +128,7 @@ def _pack_to(base_omp, workdir, out_path, moves):
                 result['removed'].append(name)
                 continue
             data = Path(path).read_bytes()
-            if data != zin.read(info.orig_filename):
+            if data != zin.read(src):
                 result['changed'].append(name)
                 zout.writestr(_new_info(name), data)
             else:
@@ -140,13 +141,12 @@ def _pack_to(base_omp, workdir, out_path, moves):
 
 
 def _renamed_info(info, name):
-    """Copy of ZipInfo info under name (date, compression and attributes kept); orig_filename keeps the old name for
-    reading the base entry."""
+    """Copy of ZipInfo info under name (date, compression and attributes kept); the caller reads the base entry with
+    the original ZipInfo."""
     new = zipfile.ZipInfo(name, info.date_time)
     new.compress_type = info.compress_type
     new.external_attr = info.external_attr
     new.create_system = info.create_system
-    new.orig_filename = info.filename
     return new
 
 
@@ -436,7 +436,7 @@ def _controller_feature_names(project_dir, text, clu_name):
     span = _own_child_span(text, c['start'], c['end'], 'definedFeaturesList')
     if span and span[2] is not None:
         names = re.findall(r'<DefinedFeature id="\d+">\s*<name>(\w+)</name>', text[span[1]:span[2]])
-    gm = interfaces.controller(interfaces.load(project_dir), clu_name)
+    gm = interfaces.controller(interfaces.load(project_dir), clu_name, controller(text, clu_name)['name_on_clu'])
     return names + (gm['builtin_features'] if gm else [])
 
 
@@ -462,7 +462,7 @@ def _check_script_name(project_dir, text, clu_name, name):
     _check_name(name, 'script')
     if _name_taken(project_dir, text, name):
         raise OmpError(f'name {name} already used in the project (names are compared without regard to case)')
-    gm = interfaces.controller(interfaces.load(project_dir), clu_name)
+    gm = interfaces.controller(interfaces.load(project_dir), clu_name, controller(text, clu_name)['name_on_clu'])
     own = _controller_feature_names(project_dir, text, clu_name) + (gm['methods'] if gm else [])
     if name.lower() in {n.lower() for n in own}:
         raise OmpError(f'script name {name} is a feature or method name of {clu_name}')

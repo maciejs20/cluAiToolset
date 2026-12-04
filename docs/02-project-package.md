@@ -74,7 +74,9 @@ edit, the rename is refused. A visual script (`isManualEdit` false) gets its Lua
 toolset cannot change; a rename that touches one is refused unless `convert_visual` is set, which marks the script as
 edited by hand and changes its text (OM then keeps the old diagram and uses the text). Renames of objects other than
 module IO and virtual objects, and of scripts, are not supported. Visual Builder pages and myGrenton interfaces are
-not changed by a rename (OM changes them): check that the project has none that use the renamed name.
+not changed by a rename, while OM changes them (from OM code): check that the project has none that use the renamed
+name. `system-gm.json` is not changed (never edited); until OM saves the project again, a renamed controller is
+found in it by its technical name, which a rename keeps.
 
 Everything else is done by the operator in OM and you list it in the hand-over: new modules, IO objects, virtual
 objects other than timers (thermostats, presence, HTTP objects), deleting anything.
@@ -125,7 +127,7 @@ the other entries use the new names), `"timers"` (list of `{"controller", "name"
 the renames) and `"convert_visual": true` (see above). The diff check applies the renames to the base model first, so
 a renamed item is not reported as removed; `omp.py diff <old> <new> --manifest <manifest>` does the same. The send
 flag is set on every renamed controller, on the controller of every renamed object and timer and on every controller
-whose scripts or event commands a rename changed; the package keeps the entry order with the moved script folder.
+whose scripts, event commands or TABLE values a rename changed; the package keeps the entry order with the moved script folder.
 
 `python3 -I tools/omp.py build <manifest> --om-home <OM dir>` then:
 

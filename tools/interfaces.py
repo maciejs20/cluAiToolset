@@ -65,9 +65,13 @@ def load(project_dir):
     return out
 
 
-def controller(ctrls, name):
-    """The controller dict named name from load(), or None (also when ctrls is None)."""
+def controller(ctrls, name, tech=None):
+    """The controller dict named name from load(), else the one with technical name tech (a controller renamed after
+    OM last wrote system-gm.json keeps its technical name), or None (also when ctrls is None)."""
     for c in ctrls or []:
         if c['name'] == name:
+            return c
+    for c in ctrls or []:
+        if tech and c['tech'] == tech:
             return c
     return None

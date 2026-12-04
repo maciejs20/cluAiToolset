@@ -32,6 +32,8 @@ for changing Grenton CLU/Gate configurations. Rules for using the toolset on an 
 ## Tests
 
 - `python3 -I scripts/check.py` must end with `check: passed` before every commit.
+- Before a change of the toolset is committed, a separate subagent reviews the diff with the tests (no summary of
+  the reasoning); confirmed findings are fixed first, others go into the CHANGELOG entry (op. 2026-12-04).
 - Every change of a tool ships with its tests in the same commit; a bug fix starts with a failing test.
 - `tests/test_docs.py` holds the list of required facts. Rewording a fact updates its pattern in the same commit;
   removing a fact needs a CHANGELOG line with the reason.

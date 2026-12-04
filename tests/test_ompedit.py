@@ -192,14 +192,14 @@ class BuildWithRenamesTest(unittest.TestCase):
     def test_draft_build_renames_moves_and_adds_timer(self):
         manifest = os.path.join(self.tmp, 'manifest.json')
         Path(manifest).write_text(
-            '{"base": "base-1.0.0.omp", "output": "out-1.1.0.omp", "version": "1.1.0",'
+            '{"base": "base-1.0.0.omp", "output": "out-1.0.1.omp", "version": "1.0.1",'
             ' "renames": [{"kind": "controller", "old": "CLU221000001", "new": "CLU_MAIN"},'
             '             {"kind": "object", "old": "lamp_kitchen", "new": "lamp_main"}],'
             ' "timers": [{"controller": "CLU_MAIN", "name": "timer_b", "time_ms": 60000, "mode": 0}],'
             ' "events": [{"object": "timer_b", "event": "OnTimer", "commands": ["CLU_MAIN->onInit()"]}]}',
             encoding='utf-8')
         self.assertEqual(omp.main(['omp', 'build', manifest, '--no-transpile']), 0)
-        out = os.path.join(self.tmp, 'out-1.1.0-draft.omp')
+        out = os.path.join(self.tmp, 'out-1.0.1-draft.omp')
         with zipfile.ZipFile(out) as z:
             names = z.namelist()
         self.assertIn('scripts/CLU_MAIN/onInit.lua', names)
@@ -227,6 +227,103 @@ class UnsignedJarTest(unittest.TestCase):
             z.writestr('META-INF/ECLIPSE_.SF', 'x')
             z.writestr('org/other/A.class', 'x')
         self.assertEqual(om_generate._unsigned_if_stubbed(other, tmp), other)
+
+
+class ReviewFixesTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = fixture.tempdir(self)
+        self.p = fixture.project_copy(self.tmp)
+
+    def test_folder_moves_compose_chained_renames(self):
+        r = [{'kind': 'controller', 'old': 'A', 'new': 'B'}, {'kind': 'object', 'old': 'x', 'new': 'y'},
+             {'kind': 'controller', 'old': 'B', 'new': 'C'}, {'kind': 'controller', 'old': 'D', 'new': 'E'},
+             {'kind': 'controller', 'old': 'E', 'new': 'D'}]
+        self.assertEqual(omp.folder_moves(r), {'scripts/A/': 'scripts/C/'})
+
+    def test_character_reference_in_renamed_command_is_refused(self):
+        path = os.path.join(self.p, 'system.xml')
+        fixture.write_exact(path, fixture.read_exact(path).replace(
+            '<string>CLU221000001-&gt;onInit()</string>', '<string>CLU221000001-&gt;onInit()&#13;</string>'))
+        with self.assertRaisesRegex(omplib.OmpError, 'character reference'):
+            ompedit.rename_controller(self.p, 'CLU221000001', 'CLU_MAIN')
+
+    def test_timer_values_must_be_integers(self):
+        _with_timer(self.p)
+        for args in ((1500.7, 1), ('1000', 1), (1000, 1.0)):
+            with self.assertRaises(omplib.OmpError):
+                ompedit.add_timer(self.p, 'CLU221000001', 'timer_c', *args)
+
+    def test_send_flag_of_untouched_controller_is_reported(self):
+        before = {'controllers': {'A': {'scripts': [], 'features': [], 'dirty': 'false'},
+                                  'B': {'scripts': [], 'features': [], 'dirty': 'false'}},
+                  'objects': [], 'files': [], 'hashes': {}, 'events': {}, 'properties': {}}
+        import copy
+        after = copy.deepcopy(before)
+        after['controllers']['B']['dirty'] = 'true'
+        with self.assertRaisesRegex(omplib.OmpError, 'unexpected change: controller B'):
+            omp.verify_diff(before, after, {'_touched': ['A']})
+
+    def test_chained_rename_build(self):
+        p = self.p
+        _with_table_source(p)
+        base = fixture.make_omp(p, os.path.join(self.tmp, 'base-1.0.0.omp'))
+        manifest = os.path.join(self.tmp, 'manifest.json')
+        Path(manifest).write_text(
+            '{"base": "base-1.0.0.omp", "output": "out-1.0.1.omp", "version": "1.0.1",'
+            ' "renames": [{"kind": "controller", "old": "CLU221000001", "new": "CLU_B"},'
+            '             {"kind": "object", "old": "lamp_kitchen", "new": "lamp_main"},'
+            '             {"kind": "controller", "old": "CLU_B", "new": "CLU_C"}]}', encoding='utf-8')
+        self.assertEqual(omp.main(['omp', 'build', manifest, '--no-transpile']), 0)
+        out = os.path.join(self.tmp, 'out-1.0.1-draft.omp')
+        with zipfile.ZipFile(out) as z:
+            self.assertIn('scripts/CLU_C/onInit.lua', z.namelist())
+        self.assertEqual(omp.main(['omp', 'diff', base, out, '--manifest', manifest]), 0)
+
+
+class FinalReviewFixesTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = fixture.tempdir(self)
+        self.p = fixture.project_copy(self.tmp)
+        _with_table_source(self.p)
+
+    def test_table_owner_is_touched(self):
+        r = [{'kind': 'controller', 'old': 'CLU221000001', 'new': 'CLU_MAIN'}]
+        keys = ompedit.renamed_event_keys(omplib.summarize(self.p), r, 'properties')
+        self.assertEqual(keys, ['thermo_living.Source'])
+
+    def test_table_user_feature_does_not_reach_next_object(self):
+        path = os.path.join(self.p, 'system.xml')
+        text = fixture.read_exact(path).replace('<paramType>NUMBER</paramType>', '<paramType>TABLE</paramType>', 1)
+        text = text.replace('<initValue>900</initValue>', '<initValue>CLU221000001-&gt;x</initValue>')
+        fixture.write_exact(path, text)
+        with self.assertRaisesRegex(omplib.OmpError, 'would stay'):
+            ompedit.rename_controller(self.p, 'CLU221000001', 'CLU_MAIN')
+
+    def test_renamed_controller_found_in_gm_by_technical_name(self):
+        import interfaces
+        ctrls = [{'name': 'CLU221000001', 'tech': 'CLU221000001'}]
+        self.assertIs(interfaces.controller(ctrls, 'CLU_MAIN', 'CLU221000001'), ctrls[0])
+        self.assertIsNone(interfaces.controller(ctrls, 'CLU_MAIN'))
+
+    def test_timer_template_forward_reference_is_refused(self):
+        _with_timer(self.p)
+        path = os.path.join(self.p, 'system.xml')
+        fixture.write_exact(path, fixture.read_exact(path).replace('<name>timer_a</name>',
+                                                                   '<name>timer_a</name><x reference="9999"/>'))
+        with self.assertRaisesRegex(omplib.OmpError, 'defined later'):
+            ompedit.add_timer(self.p, 'CLU221000001', 'timer_b', 1000, 1)
+
+    def test_diff_with_chained_object_renames(self):
+        base = fixture.make_omp(self.p, os.path.join(self.tmp, 'base-1.0.0.omp'))
+        manifest = os.path.join(self.tmp, 'manifest.json')
+        Path(manifest).write_text(
+            '{"base": "base-1.0.0.omp", "output": "out-1.0.1.omp", "version": "1.0.1",'
+            ' "renames": [{"kind": "object", "old": "lamp_kitchen", "new": "lamp_a"},'
+            '             {"kind": "controller", "old": "CLU221000001", "new": "CLU_B"},'
+            '             {"kind": "object", "old": "lamp_a", "new": "lamp_b"}]}', encoding='utf-8')
+        self.assertEqual(omp.main(['omp', 'build', manifest, '--no-transpile']), 0)
+        out = os.path.join(self.tmp, 'out-1.0.1-draft.omp')
+        self.assertEqual(omp.main(['omp', 'diff', base, out, '--manifest', manifest]), 0)
 
 
 if __name__ == '__main__':

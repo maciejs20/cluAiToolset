@@ -6,6 +6,8 @@ All notable changes of cluAiToolset. Format: Keep a Changelog; versions: SemVer.
 
 ### Changed
 
+- Independent review by a separate subagent before every hand-over of a package and before every commit of a
+  toolset change (op. 2026-12-04).
 - Package versions: MAJOR and MINOR change only on the operator's order; otherwise only PATCH is raised, also for
   new functions (op. 2026-12-04).
 - House folder layout (op. 2026-12-04): the folder Claude is started in, no fixed path; the toolset writes only into
@@ -24,6 +26,15 @@ All notable changes of cluAiToolset. Format: Keep a Changelog; versions: SemVer.
 
 ### Fixed
 
+- Review findings in the new rename and timer code: chained controller renames in one manifest (A to B, B to C)
+  broke packing; a renamed value with a character reference (`&#13;`, `&apos;`) would be double-escaped (now
+  refused); the diff check accepted a send flag change on a controller the manifest does not touch; a timer time
+  or mode that is not an integer was truncated (now refused); a timer template that refers to an id defined after
+  the insertion point is refused.
+- Final review findings: a renamed controller is found in `system-gm.json` by its technical name (RAW-ALLOWED
+  checks no longer fail); owners of TABLE values changed by a rename get the send flag; the TABLE match stays inside
+  one feature; scripts defined outside the script folder are refused; `diff --manifest` follows chained object
+  renames; pack reads base entries with their original zip info.
 - The generator check failed for every script and event list with Object Manager 1.14.0: OM ships a signed
   `org.eclipse.equinox.preferences`, and the helper class in the same package made the JVM refuse it ("signer
   information does not match"). The runner now puts an unsigned copy of that jar on the class path. Checked on a

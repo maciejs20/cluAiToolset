@@ -19,7 +19,8 @@ reported as not done; nothing is "probably fine".
   subfolder `working/`, created when missing, which holds exactly two kinds of files and no subfolders:
   `CHANGELOG.md` (one per installation, newest entry first: per package version what changed, the operator's Object
   Manager steps, the expected log lines, the PC checks, what was not checked, operator decisions with their date and
-  open items) and the versioned packages `<name>-<x.y.z>.omp` (design decision, op. 2026-12-04). Everything outside
+  open items) and the versioned packages `<name>-<x.y.z>.omp` (design decision, op. 2026-12-04). A draft build
+  (`--no-transpile`) writes its `-draft.omp` outside `working/`. Everything outside
   `working/` is read only. Script sources, the manifest, copies of the originals, tests and generated Lua live in a
   temporary work directory outside the house folder (the session scratch directory); the package holds the final
   sources. Packages and diagnostic packs contain the project key: never commit them to a public repository.
@@ -105,6 +106,18 @@ Every `WARN` of the raw index check goes into the hand-over (script, index, mean
 
 Then compare with the previous package as a second, independent check:
 `python3 -I tools/omp.py diff <previous package> <new package>` must list only the intended changes.
+
+## 7a. Independent review
+
+Before the hand-over a separate subagent reviews the change (design decision, op. 2026-12-04). It gets no summary
+of your reasoning, only the material: the request in the operator's words, the manifest, the changed and new script
+sources, the generated Lua of the changed scripts and event lists, the build output lines, the `omp.py diff` output
+and [10-checklist.md](10-checklist.md). It reports findings (file, line, what is wrong, what follows in the house),
+not opinions about style. Never give it the project key, `properties.xml` or a Gate `om.lua`.
+
+Fix every confirmed finding and build again (with the next PATCH version when a package was already handed over).
+A finding you do not fix goes into the open items of the CHANGELOG entry with the reason. Record in the entry that
+the review ran and its result (findings found, fixed, left open). A package without a review is not handed over.
 
 ## 8. Hand over
 
