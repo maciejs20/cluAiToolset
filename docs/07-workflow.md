@@ -15,12 +15,18 @@ reported as not done; nothing is "probably fine".
 - Lua 5.3 (`luac` and `lua`) for syntax checks and PC tests: macOS `brew install lua@5.3`, Windows LuaBinaries 5.3
   (`luac53.exe`, `lua53.exe`) on PATH or `CLUAI_LUAC`/`CLUAI_LUA`, Linux `apt install lua5.3` or
   `python3 -I tools/luatools.py --fetch`. `python3 -I tools/luatools.py` shows what was found.
-- The house folder is the directory Claude was started in; no path is fixed. The toolset writes only into its
-  subfolder `working/`, created when missing, which holds exactly two kinds of files and no subfolders:
-  `CHANGELOG.md` (one per installation, newest entry first: per package version what changed, the operator's Object
+- The house folder has a `CLAUDE.md` copied from `templates/house-CLAUDE.md` at set-up; it names this toolset by
+  its repository address, never by a path on one computer (design decision, op. 2026-12-04).
+- The house folder is the directory Claude was started in; no path is fixed. The toolset writes only into
+  `working/<project>/`, one folder per project, created when missing; `<project>` is the package name without
+  version (for example `projekt` for production, `test` for a test installation), so a test and a production
+  project never share files (design decision, op. 2026-12-04). A project folder holds exactly two kinds of files and
+  no subfolders: `CHANGELOG.md` (one per project, newest entry first: per package version what changed, the operator's
+  Object
   Manager steps, the expected log lines, the PC checks, what was not checked, operator decisions with their date and
-  open items) and the versioned packages `<name>-<x.y.z>.omp` (design decision, op. 2026-12-04). A draft build
-  (`--no-transpile`) writes its `-draft.omp` outside `working/`. Everything outside
+  open items) and the versioned packages `<project>-<x.y.z>.omp`. A draft build
+  (`--no-transpile`) writes `<output>-draft.omp` next to the manifest's `output`; a manifest for a draft names an
+  `output` in the session scratch directory, never in `working/`. Everything outside
   `working/` is read only. Script sources, the manifest, copies of the originals, tests and generated Lua live in a
   temporary work directory outside the house folder (the session scratch directory); the package holds the final
   sources. Packages and diagnostic packs contain the project key: never commit them to a public repository.
@@ -39,7 +45,8 @@ reported as not done; nothing is "probably fine".
 
 ## 2. Pick the source
 
-1. Find the newest package (`projekt-<x.y.z>.omp`, newest version and date). If the operator changed anything in OM
+1. Find the newest package in `working/<project>/` (`<project>-<x.y.z>.omp`, newest version and date). If the operator
+   changed anything in OM
    since that package, ask them to save the project (or export a diagnostic pack) and use that file.
 2. Unpack it into a fresh directory: `python3 -I tools/omp.py unpack <package> <dir>`.
 3. If a diagnostic pack exists, check that the scripts of the package are what runs: generate the Lua
@@ -76,7 +83,7 @@ Write down, before coding:
 
 - In the temporary work directory (never in `working/`) create `<controller>/<script>.lua` for every new or changed
   script (copied from the unpacked package first, then edited), a copy of the original files, the tests and
-  `manifest.json` whose `output` is `working/<name>-<x.y.z>.omp`.
+  `manifest.json` whose `output` is `working/<project>/<project>-<x.y.z>.omp`.
 - Follow [04-writing-scripts.md](04-writing-scripts.md). Update the header (change history line with the date) of
   every script you touch.
 - Bump `PROJECT_VERSION` and `PROJECT_DATE` in the `onInit` script of every controller that logs the package version.
@@ -121,7 +128,7 @@ the review ran and its result (findings found, fixed, left open). A package with
 
 ## 8. Hand over
 
-Add an entry for the new version at the top of `working/CHANGELOG.md` (in the operator's language) with:
+Add an entry for the new version at the top of `working/<project>/CHANGELOG.md` (in the operator's language) with:
 
 - the package name and what it changes, per script, in plain words;
 - the operator's steps: open the package in OM (File > Open project; Polish "Plik > Otwórz projekt"), the new
@@ -132,8 +139,9 @@ Add an entry for the new version at the top of `working/CHANGELOG.md` (in the op
 - the PC checks with their result lines and time;
 - what was not checked (always at least: behaviour on the device).
 
-When the house folder is a git repository, ask the user before each commit, then commit `working/CHANGELOG.md`
-(without packages); the user never has to use git (op. 2026-11-30). Report to the operator: result first, then the open items
+When the house folder is a git repository, ask the user before each commit, then commit `working/<project>/CHANGELOG.md`
+(without packages); the user never has to use git (op. 2026-11-30). Report to the operator: result first, then the
+open items
 (actions, decisions, missing data), one line each.
 
 ## 9. After the operator sends the configuration
@@ -148,6 +156,7 @@ When the house folder is a git repository, ask the user before each commit, then
 
 ## 10. Record what stays open
 
-Every anomaly found in logs or tests that is not fixed now goes into the open items of `working/CHANGELOG.md` with date,
+Every anomaly found in logs or tests that is not fixed now goes into the open items of
+`working/<project>/CHANGELOG.md` with date,
 evidence (log line, file:line), facts, a marked hypothesis and the next step. Operator decisions are recorded with
 their date (`op. YYYY-MM-DD`).

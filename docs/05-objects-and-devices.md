@@ -151,6 +151,25 @@ value, 1 holiday, 2 automatic (schedule), 3 heat-up.
   will not raise a new `OnSwitchOn`).
 - Because `OnInit` writes the project's `Data` at every start (confirmed in snapshot), a schedule changed at run time
   does not survive a restart unless the firmware ignores that write (unconfirmed).
+- In automatic mode (`Mode` 2) the thermostat follows the schedule in `Data`, not `PointValue` (from OM code, not
+  confirmed on device). When asked for the
+  set temperature, report the schedule of thermostats kept in mode 2 (design decision).
+  `python3 -I tools/omp.py thermostats <package>` prints every thermostat's settings and its decoded schedule.
+- A package shows only the project values. Methods such as `SetHysteresis` and `SetData` change a value at run time
+  (from OM code); whether a value changed that way survives a restart is unconfirmed (see the `OnInit` write
+  above). When the user reports a value other than the package's, ask whether it was changed at run time.
+
+### Thermostat schedule (`Data`)
+
+- `Data` holds 7 days of 96 slots of 15 minutes; each slot is two characters of a 90-character alphabet (`0-9`,
+  `a-z`, `A-Z`, then space and `` !#$()*+,-./:;<=>?@[]^_`{|}~ ``), read as first index x 90 + second index, a number
+  0..8099 (from OM code). The 1344 slot characters are followed by a short suffix (`+00:30` in projects, `+00:~~` in
+  OM's empty schedule); its meaning is unconfirmed.
+- Slot temperature = `Min` + number x (`Max` - `Min`) / 8100 (confirmed in snapshot with `Min` 0 and `Max` 30 against
+  two operator-set values: `)J` is 22.5 °C, `*A` is 22.8 °C; other `Min`/`Max` unconfirmed). OM's empty schedule
+  has 5399 in every slot (from OM code).
+- Which weekday the first stored day is: unconfirmed. Projects seen so far have one value all week, so the slot
+  order inside a day is also unconfirmed on a real schedule; `omp.py thermostats` marks its output accordingly.
 
 ## Timer, Calendar (virtual objects)
 

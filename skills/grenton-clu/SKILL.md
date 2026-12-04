@@ -51,10 +51,15 @@ When the user asks to prepare a folder, or the toolset is not found:
    `luatools.py --fetch`).
 3. Find the Object Manager installation (search the usual program locations; on macOS the `.app` bundle). Ask the
    user only if it cannot be found. Remember the path for the session (`OM_HOME`).
-4. The house folder is the directory you were started in (no fixed path). Create only `working/` there, flat:
-   `working/CHANGELOG.md` and the versioned packages `<name>-<x.y.z>.omp`, nothing else and no subfolders
-   (op. 2026-12-04). Copy the user's newest `.omp` into `working/` (versioned name; the original stays where it is).
-   Everything outside `working/` is read only. Work files (sources, manifest, tests, generated Lua) go into a
+4. The house folder is the directory you were started in (no fixed path). Create `working/<project>/` there for
+   each project, where `<project>` is the package name without version (for example `projekt` for production and
+   `test` for a test installation), so a test and a production project never share files (op. 2026-12-04). A
+   project folder is flat: its `CHANGELOG.md` and the versioned packages `<project>-<x.y.z>.omp`, nothing else and
+   no subfolders. Copy the user's newest `.omp` into it (versioned name; the original stays where it is). Ask which
+   project a task is about when it is not clear. Everything outside `working/` is read only.
+   Copy `<toolset>/templates/house-CLAUDE.md` to `CLAUDE.md` in the house folder when there is none; when one
+   exists, ask the user before adding the template's rules to it. Work files (sources, manifest, tests, generated Lua)
+   go into a
    temporary directory outside the house folder.
 5. Run `python3 -I <toolset>/scripts/check.py`; it must end with `check: passed`.
 6. Tell the user in two sentences that the folder is ready and what they can ask for.
@@ -78,7 +83,7 @@ Read `<toolset>/docs/07-workflow.md` (the process), `03-oml-generator.md`, `04-w
 4. Object Manager refuses a send only when an OML line cannot be translated (from OM code, confirmed on device); it
    has no Lua parser, so a plain Lua error is sent and fails on the controller. Every change is checked with the real
    generator and `luac` before hand-over: `commented_code_lines=0` and `syntax_errors=0`.
-5. The result is always a new package `projekt-<x.y.z>.omp` with the next PATCH version
+5. The result is always a new package `<project>-<x.y.z>.omp` with the next PATCH version
    (MAJOR or MINOR only on the user's order, op. 2026-12-04), built with
    `python3 -I <toolset>/tools/omp.py build <manifest> --om-home <OM dir>`. Never overwrite an `.omp` file, never hand
    over loose script files. The build must report `send flag: set on <every changed controller>`,
@@ -89,28 +94,32 @@ Read `<toolset>/docs/07-workflow.md` (the process), `03-oml-generator.md`, `04-w
 7. Never print or commit the project key (`keyBytes`, `ivBytes`), certificates or console credentials. Never send a
    command that changes a controller; connecting to a controller's log stream needs the user's permission.
 8. Every statement you make about controller behaviour carries its trust label (defined in `01-platform.md`:
-   confirmed on device, confirmed in snapshot, from OM code, design decision, unconfirmed). Do not invent rules; say when
+   confirmed on device, confirmed in snapshot, from OM code, design decision, unconfirmed). Do not invent rules; say
+   when
    something is not known. A verified fact outweighs a rule built on a premise the fact disproves.
 9. Logic reacts to events; never add a timer that runs a script every few seconds. Delays are checked at the next
    event or in an existing slow group (`04-writing-scripts.md`, events before polling).
-10. Record the user's decisions with their date in `working/CHANGELOG.md`. When the
+10. Record the user's decisions with their date in `working/<project>/CHANGELOG.md`. When the
     house folder is a git repository, ask the user before each commit.
 
 ## Process in short
 
-1. Newest package in `working/`; ask whether anything was changed in Object Manager since that package; unpack into
+1. Newest package in `working/<project>/`; ask whether anything was changed in Object Manager since that package;
+   unpack into
    a work folder;
    `omp.py check` for the baseline.
 2. Read the scripts, callers and event commands involved; when the task is about behaviour, get the controller log
    first (pasted by the user or read with permission, `09-diagnostics.md`).
 3. Plan: scripts, user features, properties, Object Manager steps for the user, version number, expected log lines.
-4. Write the code in a temporary work directory (`<controller>/<script>.lua`, copy of the originals); bump `PROJECT_VERSION` in the
+4. Write the code in a temporary work directory (`<controller>/<script>.lua`, copy of the originals); bump
+   `PROJECT_VERSION` in the
    `onInit` scripts; `oml_lint.py`.
 5. Test on the PC: generator, `check_generated.py`, tests of the generated Lua with `tools/harness/stubs.lua`.
 6. Build with the manifest; `omp.py diff <previous> <new>`.
 6a. Independent review by a separate subagent with only the material (request, manifest, sources, generated Lua,
    build and diff output, `10-checklist.md`; never the project key); fix findings, rebuild, record the result
    (`07-workflow.md`, step 7a).
-7. Add the version's entry at the top of `working/CHANGELOG.md` for the user in their language (what changed, Object Manager steps click by click,
+7. Add the version's entry at the top of `working/<project>/CHANGELOG.md` for the user in their language (what
+   changed, Object Manager steps click by click,
    what to send, how to tell it works); the Object Manager steps are File > Open project ("Plik > Otwórz projekt")
    and "Send all" ("Wyślij wszystko"); give the user a short summary in the chat.

@@ -2,6 +2,33 @@
 
 All notable changes of cluAiToolset. Format: Keep a Changelog; versions: SemVer.
 
+## [0.4.3] - 2026-12-04
+
+### Added
+
+- `omp.py thermostats <package>` (`tools/thermostat.py`): every thermostat's hysteresis, holiday value, point value,
+  source, output and its weekly schedule decoded to °C. The schedule format (`Data`) is documented in
+  `docs/05-objects-and-devices.md`; in automatic mode the schedule, not `PointValue`, sets the target.
+- `templates/house-CLAUDE.md`: rules for a house folder, copied to its `CLAUDE.md` at set-up. It names the toolset
+  by its repository address, never by a path on one computer (op. 2026-12-04).
+
+### Changed
+
+- House folder layout (op. 2026-12-04): one folder per project, `working/<project>/` (for example `working/projekt/`
+  and `working/test/`), each with its own `CHANGELOG.md` and versioned packages, so a test and a production project
+  never share files. Replaces the flat `working/` of 0.4.2.
+- Example versions and package names in the docs follow the PATCH-only rule and `<project>-<x.y.z>.omp`; a draft
+  build's output belongs in the session scratch directory.
+- The forbidden-content test also reads fixture JSON, `.lua.vd` files, `.gitignore` and `.gitattributes`.
+
+### Fixed
+
+- Controller rename: a reference that is the end of another name after `_` (`MAIN->` inside `CLU_MAIN->`) was
+  rewritten too; such a rename is now refused.
+- `interfaces.controller` prefers the technical name when given, so a stale `system-gm.json` entry that carries the
+  new name after a chain of renames is no longer picked.
+- `.gitignore` excludes NAS metadata folders (`@eaDir/`).
+
 ## [0.4.2] - 2026-12-04
 
 ### Changed

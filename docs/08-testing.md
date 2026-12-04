@@ -41,7 +41,8 @@ Test the generated Lua, not the source: it is what the controller runs, and the 
    `tests/lua/test_harness_example.lua` with the fixture `tests/fixtures/generated/switchLamp.lua`.
 
 Names of technical objects in generated code are the project's (for example `THE0001`, `PRE0001`); read them from
-the generated file. Tests live in the temporary work directory of the change (never in `working/`); the CHANGELOG entry records
+the generated file. Tests live in the temporary work directory of the change (never in `working/`); the CHANGELOG
+entry records
 what they checked and their result lines.
 
 ## Package integrity ("nothing lost")

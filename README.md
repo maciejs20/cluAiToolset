@@ -29,7 +29,9 @@ Claude:
 
 - zadaje pytania, gdy czegoś nie wie – zawsze jedno naraz, z gotowymi odpowiedziami do kliknięcia;
 - sprawdza swoją pracę na komputerze, zanim cokolwiek Ci odda;
-- zapisuje w folderze nowy plik projektu z kolejnym numerem wersji, np. `projekt-2.3.0.omp`, w podfolderze `working/`, a w `working/CHANGELOG.md` krótką instrukcję. Poza `working/`
+- zapisuje w folderze nowy plik projektu z kolejnym numerem wersji, np. `projekt-2.2.1.omp`, w podfolderze
+  `working/<projekt>/` (osobny dla każdego projektu, np. `working/projekt/` dla domu i `working/test/` dla instalacji
+  testowej), a w `working/<projekt>/CHANGELOG.md` krótką instrukcję. Poza `working/`
   niczego nie zmienia.
 
 Ty:

@@ -64,8 +64,9 @@ Answer every item with yes, or write down why it does not apply. A "no" stops th
 
 ## Hand-over
 
-33. Does the `working/CHANGELOG.md` entry list the operator's OM steps, the send targets, the expected log lines and a device test?
+33. Does the `working/<project>/CHANGELOG.md` entry list the operator's OM steps, the send targets, the expected log
+    lines and a device test?
 34. Does the report state what was tested on the PC, what only on the device, and what was not checked?
-35. Is every unfixed anomaly recorded in the open items of `working/CHANGELOG.md` with evidence?
+35. Is every unfixed anomaly recorded in the open items of `working/<project>/CHANGELOG.md` with evidence?
 36. Does no file, log or report contain the project key, passwords, certificates or private network data?
 37. Did an independent subagent review the change, and are its findings fixed or recorded as open items?

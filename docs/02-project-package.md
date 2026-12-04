@@ -95,14 +95,15 @@ refuse anything else. The OM rules per kind of name are in
 ## Building a new package
 
 Never modify the input package and never overwrite an existing package. Every change becomes a new file
-`projekt-<x.y.z>.omp` with the next version number. MAJOR and MINOR change only when the operator orders it;
-otherwise every package, new functions included, raises only PATCH (design decision, op. 2026-12-04). The build is described by a manifest (JSON) kept with the change:
+`<project>-<x.y.z>.omp` with the next version number. MAJOR and MINOR change only when the operator orders it;
+otherwise every package, new functions included, raises only PATCH (design decision, op. 2026-12-04). The build is
+described by a manifest (JSON) kept with the change:
 
 ```json
 {
-  "base": "<house folder>/working/projekt-2.2.0.omp",
-  "output": "<house folder>/working/projekt-2.3.0.omp",
-  "version": "2.3.0",
+  "base": "<house folder>/working/projekt/projekt-2.2.0.omp",
+  "output": "<house folder>/working/projekt/projekt-2.2.1.omp",
+  "version": "2.2.1",
   "features": [
     {"controller": "CLU221000001", "name": "tempLiving", "type": "NUMBER", "default": "0", "persist": false}
   ],
@@ -127,7 +128,8 @@ the other entries use the new names), `"timers"` (list of `{"controller", "name"
 the renames) and `"convert_visual": true` (see above). The diff check applies the renames to the base model first, so
 a renamed item is not reported as removed; `omp.py diff <old> <new> --manifest <manifest>` does the same. The send
 flag is set on every renamed controller, on the controller of every renamed object and timer and on every controller
-whose scripts, event commands or TABLE values a rename changed; the package keeps the entry order with the moved script folder.
+whose scripts, event commands or TABLE values a rename changed; the package keeps the entry order with the moved
+script folder.
 
 `python3 -I tools/omp.py build <manifest> --om-home <OM dir>` then:
 

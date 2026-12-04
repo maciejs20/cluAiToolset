@@ -60,6 +60,11 @@ REQUIRED = [
     ('value ranges', '05-objects-and-devices.md', r'\| Dimmer \(DIMM\) \| 0\.\.1 \|'),
     ('restart state depends on configuration', '01-platform.md', r'after a restart depends on their configuration'),
     ('thermostat indexes', '05-objects-and-devices.md', r'`HolidayModeStop`\s+execute 6'),
+    ('thermostat schedule format', '05-objects-and-devices.md', r'first index x 90 \+ second index'),
+    ('thermostat schedule scale', '05-objects-and-devices.md', r'number x \(`Max` - `Min`\) / 8100'),
+    ('auto mode follows schedule', '05-objects-and-devices.md', r'follows the schedule in `Data`, not `PointValue`'),
+    ('one folder per project', '07-workflow.md', r'`working/<project>/`, one folder per project'),
+    ('house CLAUDE.md names repository', '07-workflow.md', r'names this toolset by\s+its repository address'),
     ('timer catch-up', '01-platform.md', r'catch up'),
     ('event queue limits', '01-platform.md', r'command queue of 2048'),
     ('config send restarts', '01-platform.md', r'Sending a configuration restarts the controller'),
@@ -149,7 +154,8 @@ def public_files():
     root = Path(fixture.ROOT)
     out = []
     for pattern in ('*.md', 'docs/*.md', 'skills/**/*.md', 'tools/**/*.py', 'tools/**/*.java', 'tools/**/*.lua',
-                    'tests/**/*.py', 'tests/**/*.lua', 'tests/**/*.xml', 'scripts/*.py'):
+                    'tests/**/*.py', 'tests/**/*.lua', 'tests/**/*.xml', 'scripts/*.py',
+                    'templates/*.md', 'tests/fixtures/**/*.json', '**/*.lua.vd', '.gitignore', '.gitattributes'):
         out.extend(p for p in root.glob(pattern) if p.is_file())
     return sorted(set(out))
 

@@ -10,6 +10,7 @@ Commands (paths are files or directories; a directory is an unpacked project):
                                           (a renamed item is then not reported as removed and added)
   raw <dir|file.omp>                      check the indexes of RAW-ALLOWED scripts against the module interfaces
                                           (tools/rawcheck.py); exit 1 on a mismatch
+  thermostats <dir|file.omp>              thermostat settings and decoded weekly schedules (tools/thermostat.py)
   build <manifest.json> (--om-home DIR | --no-transpile) [--keep-work DIR]
                                           build a new package from a manifest (docs/02-project-package.md); without
                                           --om-home the generator check is skipped and the package is a draft
@@ -435,6 +436,14 @@ def _verify_package(out_omp, work):
     print('package: re-read OK, model identical to the work directory')
 
 
+def cmd_thermostats(args):
+    """Prints thermostat settings and schedules of a project or package."""
+    import thermostat
+    if len(args) != 1:
+        raise omplib.OmpError('usage: omp.py thermostats <dir|file.omp>')
+    return thermostat.main(['thermostat', args[0]])
+
+
 def _opt(args, name):
     """Value of option name in args (removed from args), or None."""
     if name in args:
@@ -454,6 +463,7 @@ COMMANDS = {
     'diff': cmd_diff,
     'raw': cmd_raw,
     'build': cmd_build,
+    'thermostats': cmd_thermostats,
 }
 
 

@@ -23,7 +23,7 @@
 ## Packages
 
 - Never overwrite an `.omp` file, neither the input package nor any earlier output. Every change produces a new file
-  with a new version number (`projekt-<x.y.z>.omp`); older packages stay as they are. `tools/omp.py build` and
+  with a new version number (`<project>-<x.y.z>.omp`); older packages stay as they are. `tools/omp.py build` and
   `omplib.pack` refuse an existing output file.
 
 ## Never
