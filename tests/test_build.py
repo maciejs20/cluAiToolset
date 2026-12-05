@@ -59,6 +59,12 @@ class BuildTest(unittest.TestCase):
             'content scripts/CLU221000001/onInit.lua', 'content system.xml',
             'property thermo_living.Source: CLU221000001->tempLiving->Value -> CLU221000001->tempHall->Value'])
 
+    def test_build_lists_controller_serials_and_addresses(self):
+        code, text = self.run_build()
+        self.assertEqual(code, 0, text)
+        self.assertIn('controller: CLU221000001 serial=221000001 ip=192.0.2.10\n', text)
+        self.assertIn('controller: Gate1 serial=- ip=192.0.2.11\n', text)
+
     def test_build_sets_send_flag_of_touched_controllers_only(self):
         work = os.path.join(self.tmp, 'flags')
         omplib.unpack(self.base, work)
@@ -217,6 +223,16 @@ class TempCleanupTest(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             code = omp.main(['omp.py'] + list(args))
         return code, out.getvalue(), self.leftovers() - before
+
+    def test_controllers_of_a_package(self):
+        code, text, left = self.run_cmd('controllers', self.base)
+        self.assertEqual((code, left), (0, set()), text)
+        self.assertEqual(text, 'controller: CLU221000001 serial=221000001 ip=192.0.2.10\n'
+                               'controller: Gate1 serial=- ip=192.0.2.11\n')
+
+    def test_controllers_of_a_missing_package(self):
+        code, text, left = self.run_cmd('controllers', os.path.join(self.tmp, 'missing.omp'))
+        self.assertEqual((code, left), (2, set()), text)
 
     def test_diff_with_missing_second_package(self):
         code, text, left = self.run_cmd('diff', self.base, os.path.join(self.tmp, 'missing.omp'))

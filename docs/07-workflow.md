@@ -141,6 +141,12 @@ Add an entry for the new version at the top of `working/<project>/CHANGELOG.md` 
   wszystko"; it sends the controllers the package marks as changed), and the physical checks to do;
 - the expected log lines after the send (version line, functional lines) and a short device test with concrete
   actions and expected results;
+- a table of the controllers in the package (name, serial number, IP address), copied from the `controller:` lines
+  of the build (`python3 -I tools/omp.py controllers <package>` prints them again), and the stop rule: before CLU
+  discovery or a send, the serial numbers Object Manager shows must match the table; when OM offers to assign found
+  controllers to other, inactive controllers or asks for a key, the operator cancels, because the wrong project is
+  open (confirmed on device: with the production project open, discovery of the test controllers offered to assign
+  them to the production controllers);
 - the PC checks with their result lines and time;
 - what was not checked (always at least: behaviour on the device).
 

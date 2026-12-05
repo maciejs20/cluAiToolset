@@ -23,6 +23,11 @@ class ReadModelTest(unittest.TestCase):
         got = [(c['name'], c['name_on_clu'], c['kind']) for c in omplib.controllers(text)]
         self.assertEqual(got, [('CLU221000001', 'CLU221000001', 'clu'), ('Gate1', 'CLU521000001', 'gate')])
 
+    def test_controller_identity_is_decimal_serial_and_ip(self):
+        text = omplib.read_model(fixture.FIXTURE)
+        self.assertEqual(omplib.controller_identity(text),
+                         [('CLU221000001', '221000001', '192.0.2.10'), ('Gate1', '', '192.0.2.11')])
+
     def test_script_names_per_controller(self):
         text = omplib.read_model(fixture.FIXTURE)
         self.assertEqual(omplib.script_names(text, 'CLU221000001'), ['onInit'])

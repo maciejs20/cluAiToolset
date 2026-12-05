@@ -19,6 +19,7 @@ DOCS = Path(fixture.ROOT, 'docs')
 SKILL = Path(fixture.ROOT, 'skills', 'grenton-clu', 'SKILL.md')
 
 REQUIRED = [
+    ('handover lists controller serials', '07-workflow.md', r'serial numbers Object Manager shows must match'),
     ('assignment takes rest of line', '03-oml-generator.md', r'takes the rest of the line'),
     ('no -> in comments', '03-oml-generator.md', r'No `->` in any comment'),
     ('untranslatable line blocks send', '03-oml-generator.md', r'Configuration will not be sent'),

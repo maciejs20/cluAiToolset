@@ -125,5 +125,7 @@ Read `<toolset>/docs/07-workflow.md` (the process), `03-oml-generator.md`, `04-w
    (`07-workflow.md`, step 7a).
 7. Add the version's entry at the top of `working/<project>/CHANGELOG.md` for the user in Polish (what
    changed, Object Manager steps click by click,
-   what to send, how to tell it works); the Object Manager steps are File > Open project ("Plik > Otwórz projekt")
+   what to send, how to tell it works, and the table of controller names, serial numbers and IP addresses from the
+   build with the rule "if OM shows other serial numbers or asks to assign controllers, cancel: wrong project
+   open"); the Object Manager steps are File > Open project ("Plik > Otwórz projekt")
    and "Send all" ("Wyślij wszystko"); give the user a short summary in the chat.

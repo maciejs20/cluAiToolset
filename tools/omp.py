@@ -10,6 +10,8 @@ Commands (paths are files or directories; a directory is an unpacked project):
                                           (a renamed item is then not reported as removed and added)
   raw <dir|file.omp>                      check the indexes of RAW-ALLOWED scripts against the module interfaces
                                           (tools/rawcheck.py); exit 1 on a mismatch
+  controllers <dir|file.omp>              name, serial number and IP address of every controller, as CLU discovery
+                                          in Object Manager shows them (handover check against the wrong project)
   thermostats <dir|file.omp>              thermostat settings and decoded weekly schedules (tools/thermostat.py)
   build <manifest.json> (--om-home DIR | --no-transpile) [--keep-work DIR]
                                           build a new package from a manifest (docs/02-project-package.md); without
@@ -70,6 +72,25 @@ def cmd_summary(args):
         s.pop('event_commands')
         s.pop('hashes')
         print(json.dumps(s, indent=1, ensure_ascii=False))
+    finally:
+        if tmp:
+            shutil.rmtree(tmp)
+    return 0
+
+
+def print_controllers(project_dir):
+    """Prints one 'controller: <name> serial=<n> ip=<a>' line per controller of an unpacked project."""
+    for name, serial, ip in omplib.controller_identity(omplib.read_model(project_dir)):
+        print(f'controller: {name} serial={serial or "-"} ip={ip or "-"}')
+
+
+def cmd_controllers(args):
+    """Prints the controller identity lines of a project or package."""
+    if len(args) != 1:
+        raise omplib.OmpError('usage: omp.py controllers <dir|file.omp>')
+    d, tmp = load_project(args[0])
+    try:
+        print_controllers(d)
     finally:
         if tmp:
             shutil.rmtree(tmp)
@@ -435,6 +456,7 @@ def cmd_build(args):
         except omplib.OmpError:
             os.remove(m['output'])
             raise
+        print_controllers(work)
         print(f'build: {"OK" if om_home else "DRAFT"} {m["output"]}')
         return 0
     finally:
@@ -483,6 +505,7 @@ COMMANDS = {
     'diff': cmd_diff,
     'raw': cmd_raw,
     'build': cmd_build,
+    'controllers': cmd_controllers,
     'thermostats': cmd_thermostats,
 }
 

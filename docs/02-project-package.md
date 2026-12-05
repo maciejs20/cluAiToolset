@@ -191,6 +191,13 @@ resolved calls with the name each index has.
 In `omp.py build` the `oml_lint` errors of scripts the change does not touch are warnings: existing scripts must not
 block a build.
 
+## Controller identity
+
+`python3 -I tools/omp.py controllers <dir|package>` prints `controller: <name> serial=<n> ip=<address>` per
+controller; `omp.py build` prints the same lines. `system.xml` stores the serial number in hex (`<serialNumber>`), CLU
+discovery in Object Manager shows it in decimal; the tool prints the decimal form (confirmed on device). The lines go
+into the hand-over, so the operator can tell that OM has the right project open (`07-workflow.md`, step 8).
+
 ## Comparing packages
 
 `python3 -I tools/omp.py diff <old> <new>` (packages or unpacked directories) lists removed, added and changed items:

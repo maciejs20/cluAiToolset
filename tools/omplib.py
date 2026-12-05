@@ -287,6 +287,18 @@ def controllers(text):
     return out
 
 
+def controller_identity(text):
+    """List of (name, serial, ip) per controller as Object Manager shows them in CLU discovery: serial is the decimal
+    form of the hex <serialNumber> ('' when absent), ip the <ipAddress> text ('' when absent)."""
+    out = []
+    for c in controllers(text):
+        body = text[c['start']:c['end']]
+        sn = re.search(r'<serialNumber>([0-9a-fA-F]+)</serialNumber>', body)
+        ip = re.search(r'<ipAddress>([^<]*)</ipAddress>', body)
+        out.append((c['name'], str(int(sn.group(1), 16)) if sn else '', ip.group(1) if ip else ''))
+    return out
+
+
 def controller(text, name):
     """The controller dict for name, or OmpError listing the known controllers."""
     for c in controllers(text):

@@ -2,8 +2,8 @@
 
 | module | directory | public surface | tests |
 |---|---|---|---|
-| Package library | `tools/` | `omplib.py`: `unpack`, `pack`, `read_model`, `write_model`, `element_span`, `controllers`, `controller`, `script_names`, `next_ids`, `add_script`, `add_feature`, `persistence_supported`, `set_property`, `set_event_commands`, `mark_dirty`, `is_dirty`, `object_controller`, `check_project`, `check_edit_spans`, `summarize`, `diff_summaries` | `tests/test_omplib.py` |
-| Package command line | `tools/` | `omp.py`: `unpack`, `check`, `summary`, `diff`, `raw`, `build` | `tests/test_build.py` |
+| Package library | `tools/` | `omplib.py`: `unpack`, `pack`, `read_model`, `write_model`, `element_span`, `controllers`, `controller_identity`, `controller`, `script_names`, `next_ids`, `add_script`, `add_feature`, `persistence_supported`, `set_property`, `set_event_commands`, `mark_dirty`, `is_dirty`, `object_controller`, `check_project`, `check_edit_spans`, `summarize`, `diff_summaries` | `tests/test_omplib.py` |
+| Package command line | `tools/` | `omp.py`: `unpack`, `check`, `summary`, `diff`, `raw`, `controllers`, `thermostats`, `build` | `tests/test_build.py` |
 | Interfaces | `tools/` | `interfaces.py`: `load`, `controller` (controller and object interfaces from `system-gm.json`, without the project key) | `tests/test_rawcheck.py` |
 | Raw index check | `tools/` | `rawcheck.py`: `check`, `check_script`, `raw_allowed_scripts` | `tests/test_rawcheck.py`; used by `omp.py build` and `omp.py raw` |
 | Source linter | `tools/` | `oml_lint.py`: `lint_text`, `raw_allowed`, command line | `tests/test_oml_lint.py` |
