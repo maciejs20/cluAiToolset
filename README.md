@@ -244,8 +244,9 @@ Wykonaj po kolei:
    nie musisz pytać.
 2. Uruchom `python3 -I cluAiToolset/tools/setup.py --check` (w systemie Windows `py -3 -I ...`) i przekaż
    użytkownikowi, czego brakuje. `setup.py` sam szuka Object Managera w zwykłych miejscach (Program Files, Pulpit,
-   Pobrane, Aplikacje) i używa jego Javy; gdy znajdzie kilka, wypisuje wszystkie; zapytaj wtedy
-   użytkownika, którego używa do wysyłania konfiguracji. Lua w systemie Windows i Linux (Debian, Ubuntu) pobierzesz do `cluAiToolset/.local/lua/` poleceniem
+   Pobrane, Aplikacje) i używa jego Javy; gdy znajdzie kilka, wypisuje wszystkie, a wtedy zapytaj użytkownika,
+   którego używa do wysyłania konfiguracji. Lua w systemie Windows i Linux (Debian, Ubuntu) pobierzesz
+   do `cluAiToolset/.local/lua/` poleceniem
    `setup.py --fetch-lua` (bez pytania; to polecenie nie instaluje skilla). Za zgodą uruchom `setup.py` bez
    `--check`: zapisuje kopię skilla w `~/.claude/skills/grenton-clu` z wpisanymi ścieżkami narzędzi, Pythona
    i Object Managera. W macOS Homebrew bywa poza PATH; `setup.py` podaje pełną ścieżkę do `brew`. Gdy `python3` jest
