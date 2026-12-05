@@ -74,9 +74,22 @@ class DefaultDirTest(unittest.TestCase):
 
 class ChecksTest(unittest.TestCase):
     def test_old_python_is_reported_with_hint(self):
-        ok, text = toolset_setup.check_python((3, 8, 0))
+        ok, text = toolset_setup.check_python((3, 8, 0), finder=lambda: None)
         self.assertFalse(ok)
         self.assertIn('need 3.10+', text)
+
+    def test_old_python_with_newer_one_installed_names_it(self):
+        ok, text = toolset_setup.check_python((3, 9, 6), finder=lambda: '/opt/homebrew/bin/python3.12')
+        self.assertTrue(ok)
+        self.assertIn('run every tool with /opt/homebrew/bin/python3.12', text)
+
+    def test_find_python_skips_old_and_takes_new(self):
+        vers = {'/a/python3': (3, 9), '/b/python3.12': (3, 12)}
+        which = lambda name, path=None: {('python3', '/a'): '/a/python3',  # noqa: E731
+                                         ('python3.12', '/b'): '/b/python3.12'}.get((name, path))
+        with mock.patch.object(toolset_setup.shutil, 'which', side_effect=which), \
+                mock.patch.object(toolset_setup, '_python_version', side_effect=vers.get):
+            self.assertEqual(toolset_setup.find_python(dirs=('/a', '/b')), '/b/python3.12')
 
     def test_current_python_is_ok(self):
         self.assertEqual(toolset_setup.check_python((3, 10, 1)), (True, '3.10.1'))
@@ -114,7 +127,7 @@ class ChecksTest(unittest.TestCase):
         with mock.patch.object(toolset_setup.luatools, 'find', return_value=None):
             ok, text = toolset_setup.check_lua()
         self.assertFalse(ok)
-        self.assertIn('Lua 5.3 not found', text)
+        self.assertIn('Lua not found', text)
 
 
 class MainTest(unittest.TestCase):

@@ -3,8 +3,9 @@
 Installs the skill `skills/grenton-clu` into the Claude skills directory (`~/.claude/skills/grenton-clu`, on Windows
 `%USERPROFILE%\\.claude\\skills\\grenton-clu`) as a copy (no symlink, so no administrator rights are needed) and writes
 the absolute path of this toolset into the installed SKILL.md and into `toolset-path.txt` next to it, so the skill
-finds the toolset without CLUAI_HOME. It then checks Python 3.10+, Java (a JDK 11+ with the compiler module) and Lua
-5.3 and prints what is missing with an install hint for the current operating system. With --om-home (or the
+finds the toolset without CLUAI_HOME. It then checks Python 3.10+ (when the running Python is older, find_python names a newer interpreter on
+PATH, from Homebrew or python.org), Java (a JDK 11+ with the compiler module) and Lua 5.3 (5.4 from Homebrew on
+macOS) and prints what is missing with an install hint for the current operating system. With --om-home (or the
 OM_HOME environment variable) the Java check takes the java that om_generate.py will use for that Object Manager
 (its bundled Java when that runs here and has the compiler, else java on PATH); without it, java on PATH.
 Idempotent: a second run changes nothing when the installed copy is current. `--check` changes nothing and exits 1
@@ -15,6 +16,7 @@ Exit code: 0 when the skill is current and Python, Java and Lua are present, 1 o
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -79,7 +81,8 @@ def java_hint():
 
 
 def _java_to_check(om_home):
-    """(java path or None, note): the java om_generate.find_java picks for om_home, or om_generate.path_java() without it."""
+    """(java path or None, note): the java om_generate.find_java picks for om_home, or om_generate.path_java()
+    without it."""
     if not om_home:
         return om_generate.path_java(), '(outside OM; pass --om-home to check the Java used with Object Manager)'
     try:
@@ -100,20 +103,56 @@ def check_java(om_home=None):
 
 
 def check_lua():
-    """(ok, text): luac and lua 5.3 found by luatools."""
+    """(ok, text): luac and lua 5.3 (5.4 on macOS) found by luatools."""
     luac, lua = luatools.find('luac'), luatools.find('lua')
     if luac and lua:
+        if luatools.version(lua, luatools.run_env()) == '5.4':
+            return True, f'luac={luac} lua={lua} (Lua 5.4; the controllers run 5.3, oml_lint blocks 5.4-only syntax)'
         return True, f'luac={luac} lua={lua}'
-    return False, 'Lua 5.3 not found. ' + luatools.hint()
+    return False, 'Lua not found. ' + luatools.hint()
 
 
-def check_python(version=None):
-    """(ok, text) for the running Python against MIN_PYTHON."""
+# where a newer Python lives when python3 on PATH is older (macOS ships 3.9): Homebrew and python.org installs
+PYTHON_DIRS = ('/opt/homebrew/bin', '/usr/local/bin') + tuple(
+    f'/Library/Frameworks/Python.framework/Versions/3.{m}/bin' for m in range(20, 9, -1))
+
+
+def _python_version(path):
+    """(major, minor) of the Python at path, or None when it does not run."""
+    try:
+        r = subprocess.run([path, '-I', '-c', 'import sys; print(*sys.version_info[:2])'],
+                           capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    parts = r.stdout.split()
+    return tuple(int(p) for p in parts) if r.returncode == 0 and len(parts) == 2 else None
+
+
+def find_python(dirs=PYTHON_DIRS):
+    """Path of a Python 3.10+ other than the running one: python3.20 ... python3.10 and python3 on PATH, then in dirs;
+    None when there is none."""
+    names = [f'python3.{m}' for m in range(20, 9, -1)] + ['python3']
+    for d in (None,) + tuple(dirs):
+        for name in names:
+            p = shutil.which(name, path=d)
+            v = _python_version(p) if p else None
+            if v and v >= MIN_PYTHON:
+                return p
+    return None
+
+
+def check_python(version=None, finder=find_python):
+    """(ok, text) for the running Python against MIN_PYTHON. When it is older, a newer interpreter found by finder
+    is ok and named: the tools must then be run with that path."""
     v = tuple(version or sys.version_info[:3])
     if v[:2] >= MIN_PYTHON:
         return True, '.'.join(str(n) for n in v)
+    have = '.'.join(str(n) for n in v)
+    other = finder()
+    if other:
+        return True, f'{other} (this run used Python {have}: run every tool with {other})'
     need = '.'.join(str(n) for n in MIN_PYTHON)
-    return False, f'Python {".".join(str(n) for n in v)} is too old, need {need}+: install it from python.org'
+    return False, f'Python {have} is too old, need {need}+: install it from python.org (or Homebrew on macOS)'
 
 
 def run(root, check_only, om_home=None):
