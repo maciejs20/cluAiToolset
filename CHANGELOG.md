@@ -2,6 +2,18 @@
 
 All notable changes of cluAiToolset. Format: Keep a Changelog; versions: SemVer.
 
+## [0.4.8] - 2026-12-05
+
+### Added
+
+- `omp.py controllers <dir|file.omp>` prints name, decimal serial number and IP address of every controller, as CLU
+  discovery in Object Manager shows them; `omp.py build` prints the same `controller:` lines before `build:`.
+- Handover (`docs/07-workflow.md`, skill) carries the controller table and the stop rule: cancel when OM shows other
+  serial numbers, offers to assign found controllers to inactive ones or asks for a key (wrong project open;
+  confirmed on device); required fact.
+- `LICENSE` (MIT, op. 2026-12-05); README: risk and no-warranty notice, Object Manager, Java and Python required,
+  the wrong-project check, licence section.
+
 ## [0.4.7] - 2026-12-04
 
 ### Added

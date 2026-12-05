@@ -5,6 +5,11 @@ a Claude przygotowuje nowy plik projektu dla Object Managera. Ty go tylko otwier
 
 Nie musisz programować ani wpisywać żadnych poleceń.
 
+> **Uwaga.** Narzędzia zmieniają konfigurację sterowników Twojego domu. Błąd może wyłączyć światło, ogrzewanie
+> czy rolety. Używasz ich na własną odpowiedzialność, bez żadnej gwarancji (licencja MIT). Jeśli możesz, zacznij od
+> instalacji testowej, zachowuj poprzednie pliki projektu i sprawdzaj działanie po każdej wysyłce. To nie jest
+> produkt firmy Grenton.
+
 ## Na start
 
 1. Zainstaluj Claude Code: rozszerzenie do Visual Studio Code albo aplikację Claude na komputer.
@@ -15,7 +20,8 @@ Nie musisz programować ani wpisywać żadnych poleceń.
    > Przygotuj ten folder do pracy z moim domem Grenton. Narzędzia są tu: https://github.com/maciejs20/cluAiToolset
 
 Claude sam pobierze narzędzia i sprawdzi, czego brakuje na komputerze. Jeśli trzeba coś doinstalować, zapyta
-o zgodę i zrobi to za Ciebie. Narzędzia są sprawdzone na Linuksie; na Windows i macOS jeszcze ich nie testowano.
+o zgodę i zrobi to za Ciebie. Na komputerze musi być zainstalowany Object Manager (Claude korzysta z jego
+generatora kodu) oraz Java i Python. Narzędzia są sprawdzone na Linuksie; na Windows i macOS jeszcze ich nie testowano.
 
 ## Jak to wygląda na co dzień
 
@@ -48,6 +54,9 @@ wrócić do starszej wersji. Po wysłaniu sterownik zapisuje w swoim logu numer 
 
 - **Zmiany w Object Managerze.** Jeśli coś zmieniłeś w Object Managerze od ostatniego pliku od Claude, zapisz projekt
   i powiedz o tym Claude. Inaczej nowy plik nie miałby Twoich zmian.
+- **Właściwy projekt.** Przy każdym nowym pliku Claude podaje listę sterowników z numerami seryjnymi i adresami IP.
+  Jeśli Object Manager pokazuje inne numery, proponuje przypisać znalezione sterowniki do innych albo pyta o klucz,
+  kliknij „Anuluj”: otwarty jest inny projekt (np. produkcyjny zamiast testowego).
 - **Log sterownika.** Gdy Claude musi zobaczyć, co robi sterownik, poprosi o wklejenie logu albo zaproponuje, że
   sam podłączy się do logu sterownika, i wyjaśni, co to oznacza. Podłączy się dopiero po Twojej zgodzie i niczego na
   sterowniku nie zmienia. Bez włączonego w Object Managerze poziomu logowania sterownik nie wysyła logu skryptów.
@@ -70,3 +79,7 @@ Pierwsza wiadomość użytkownika przychodzi, zanim skill jest zainstalowany. Wy
 
 Dokumentacja techniczna dla Claude i dla osób rozwijających narzędzia jest w katalogu `docs/` (po angielsku),
 reguły pracy Claude w `skills/grenton-clu/SKILL.md`, lista zmian w `CHANGELOG.md`.
+
+## Licencja
+
+MIT, zobacz plik `LICENSE`. Oprogramowanie dostarczane jest „tak jak jest”, bez gwarancji.
