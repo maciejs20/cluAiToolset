@@ -18,7 +18,7 @@ skillem. Działa stabilnie i bez problemów, ale to nadal projekt rozwojowy. My�
 ekosystemu Grenton, może bardzo pomóc.
 
 > **Uwaga.** Narzędzia są na etapie testów i mogą zawierać błędy. Przygotowują konfigurację, którą wysyłasz do
-> sterowników Twojego systemu SmartHome Grenton, a błąd w niej może sprawić, że światło, ogrzewanie albo rolety
+> sterowników swojego systemu SmartHome Grenton, a błąd w niej może sprawić, że światło, ogrzewanie albo rolety
 > przestaną działać. Korzystasz z nich na własną odpowiedzialność, bez żadnej gwarancji (licencja MIT).
 > Jeśli możesz, zacznij od instalacji testowej, zachowuj poprzednie pliki projektu i po każdym wysłaniu konfiguracji
 > sprawdzaj, czy wszystko działa. To nie jest produkt firmy Grenton.
@@ -27,24 +27,26 @@ ekosystemu Grenton, może bardzo pomóc.
 
 1. Zainstaluj Claude Code: rozszerzenie do Visual Studio Code albo aplikację Claude na komputer.
 2. Utwórz na komputerze folder dla swojego systemu, np. `SmartHome Grenton`.
-3. W Object Managerze zapisz swój projekt w tym folderze (Plik → Zapisz projekt jako…).
+3. W Object Managerze zapisz projekt w tym folderze (Plik → Zapisz projekt jako…).
 4. Otwórz ten folder w Claude Code i napisz:
 
    > Przygotuj ten folder do pracy z moim systemem SmartHome Grenton. Narzędzia są tu: https://github.com/maciejs20/cluAiToolset
 
 Claude sam pobierze narzędzia do podfolderu `cluAiToolset` w Twoim folderze i sprawdzi, czego brakuje na
-komputerze. Programy pobierane dla narzędzi (np. Lua w systemach Windows i Linux) też trafią do tego podfolderu.
-Claude nie zmienia zmiennej PATH. Poza Twoim folderem zapisze tylko to, na co się zgodzisz, i o każdą rzecz zapyta
-osobno: kopię skilla w folderze `.claude` Twojego konta i programy instalowane w systemie (np. Javę, a na Macu Lua
-przez Homebrew).
+komputerze. Programy, które pobiera dla narzędzi (np. Lua w systemach Windows i Linux), też trafią do tego
+podfolderu. Zmiennej PATH Claude nie zmienia. Poza Twoim folderem zapisze tylko to, na co się zgodzisz, i o każdą
+rzecz zapyta osobno: kopię skilla w folderze `.claude` Twojego konta i programy instalowane w systemie (np. Javę,
+a na Macu Lua przez Homebrew).
 
-Na komputerze musi być Object Manager (Claude korzysta z jego generatora kodu) i Python 3.10 lub nowszy. Java
-z kompilatorem: Claude używa tej z Object Managera, a gdy się nie nadaje, za Twoją zgodą instaluje osobną.
-Na Macu potrzebny jest też Homebrew (https://brew.sh). Jego instalator pyta o hasło administratora, więc
-instalujesz go sam w Terminalu, według instrukcji ze strony. Resztę Claude zainstaluje przez Homebrew za Twoją
-zgodą. Narzędzia sprawdzono w systemie Linux. Na Macu narzędzia zainstalowano i zbudowano nimi pliki projektu
-(Object Manager 1.14.1), a w systemie Windows tylko je zainstalowano (Object Manager 1.14.0). Żadnego pliku
-przygotowanego w tych dwóch systemach nie wysłano jeszcze do sterowników.
+Na komputerze musi być Object Manager (Claude korzysta z jego generatora kodu) i Python 3.10 lub nowszy.
+Potrzebna jest też Java z kompilatorem: Claude używa tej z Object Managera, a gdy ta się nie nadaje, za Twoją
+zgodą instaluje osobną. Na Macu potrzebny jest jeszcze Homebrew (https://brew.sh). Jego instalator pyta o hasło
+administratora, więc instalujesz go sam w Terminalu, według instrukcji ze strony. Resztę Claude zainstaluje przez
+Homebrew za Twoją zgodą.
+
+Narzędzia sprawdziłem w systemie Linux. Na Macu zainstalowałem je i zbudowałem nimi pliki projektu (Object
+Manager 1.14.1), a w systemie Windows tylko je zainstalowałem (Object Manager 1.14.0). Żadnego pliku
+przygotowanego w tych dwóch systemach nie wysłałem jeszcze do sterowników.
 
 ## Jak to wygląda na co dzień
 
@@ -54,7 +56,7 @@ Piszesz do Claude, na przykład:
 - „Wczoraj około 21:30 światło przed domem się nie zapaliło, sprawdź dlaczego.”
 - „Gdy otwieram bramę garażową, światło w garażu ma mignąć.”
 
-Claude:
+Co robi Claude:
 
 - zadaje pytania, gdy czegoś nie wie – zawsze po jednym, z gotowymi odpowiedziami do kliknięcia;
 - sprawdza swoją pracę na komputerze, zanim cokolwiek Ci przekaże;
@@ -64,7 +66,7 @@ Claude:
 - w pliku `working/<projekt>/CHANGELOG.md` zapisuje krótką instrukcję dla Ciebie;
 - poza folderem `working/` nie zmienia Twoich plików.
 
-Ty:
+Co robisz Ty:
 
 1. otwierasz nowy plik w Object Managerze (Plik → Otwórz projekt);
 2. robisz to, o co prosi instrukcja (czasem trzeba dodać obiekt w Object Managerze – Claude opisze, gdzie kliknąć);
@@ -73,12 +75,12 @@ Ty:
 
 Claude nigdy nie zmienia Twojego pliku projektu. Każda zmiana trafia do nowego pliku, a poprzednie pliki zostają,
 więc zawsze możesz wrócić do starszej wersji. Po wysłaniu konfiguracji sterownik wypisuje w logu numer wersji (gdy
-w Object Managerze jest ustawiony poziom logowania), więc można sprawdzić, która wersja na nim działa.
+w Object Managerze jest ustawiony poziom logowania) i wtedy widać, która wersja na nim działa.
 
 ## Przykładowe rozmowy
 
-Poniżej cztery krótkie rozmowy i lista dalszych próśb. Nazwy sterowników, obiektów i skryptów oraz odpowiedzi
-Claude są przykładowe; w Twoim projekcie będą inne. Odpowiedzi do kliknięcia zapisano w nawiasach kwadratowych.
+Poniżej cztery krótkie rozmowy i lista innych próśb. Nazwy sterowników, obiektów i skryptów oraz odpowiedzi
+Claude są przykładowe, w Twoim projekcie będą inne. Odpowiedzi do kliknięcia są w nawiasach kwadratowych.
 
 **Pytanie o projekt**
 
@@ -90,7 +92,7 @@ Claude są przykładowe; w Twoim projekcie będą inne. Odpowiedzi do kliknięci
 >
 > **Claude:** CLU_A8 ma moduł wejść i wyjść IO8 oraz dwa moduły przekaźników.
 
-Nic się tu nie zmienia, Claude tylko czyta projekt i nie tworzy nowego pliku.
+Tu nic się nie zmienia: Claude tylko czyta projekt i nie tworzy nowego pliku.
 
 **Nowa cecha użytkownika**
 
@@ -105,7 +107,7 @@ Nic się tu nie zmienia, Claude tylko czyta projekt i nie tworzy nowego pliku.
 > **Ty:** [Nie]
 >
 > **Claude:** Gotowe. Nowy plik to `test-0.0.3.omp` w folderze `working/test/`. Otwórz go w Object Managerze,
-> wyślij konfigurację przyciskiem „Wyślij wszystko” i sprawdź w Object Managerze, że cecha `mac` jest na CLU_A8.
+> wyślij konfigurację przyciskiem „Wyślij wszystko” i sprawdź w Object Managerze, czy cecha `mac` jest na CLU_A8.
 
 **Zmiana działania skryptu**
 
@@ -121,14 +123,14 @@ Nic się tu nie zmienia, Claude tylko czyta projekt i nie tworzy nowego pliku.
 >
 > **Ty:** [Od 23:30, z tymi samymi warunkami]
 >
-> **Claude:** Gotowe: `test-0.0.4.omp`. Początek zmieniłem z 1:00 na 23:30, reszta warunków została. Otwórz plik,
-> wyślij konfigurację i wieczorem sprawdź, czy gniazdo wyłącza się dopiero po godzinie bez ruchu.
+> **Claude:** Gotowe: `test-0.0.4.omp`. Początek zmieniłem z 1:00 na 23:30, pozostałe warunki są te same. Otwórz
+> plik, wyślij konfigurację i wieczorem sprawdź, czy gniazdo wyłącza się dopiero po godzinie bez ruchu.
 
 **Odłączenie obiektu od sterowania**
 
 > **Ty:** Odłącz wszystkie akcje od sufitu w salonie – ma nie być sterowany w żaden sposób.
 >
-> **Claude:** Znalazłem wszystkie miejsca, w których sufit w salonie jest sterowany. Jedno z nich to pojedyncze
+> **Claude:** Znalazłem wszystkie miejsca, z których sterowany jest sufit w salonie. Jedno z nich to pojedyncze
 > kliknięcie włącznika przy wejściu. Co ma robić po zmianie? [Nic] [Przełączać lampy ścienne]
 >
 > **Ty:** [Przełączać lampy ścienne]
@@ -136,9 +138,9 @@ Nic się tu nie zmienia, Claude tylko czyta projekt i nie tworzy nowego pliku.
 > **Claude:** Gotowe, nowy plik jest w `working/test/`. Sufit w salonie nie jest już sterowany z żadnego miejsca.
 > Po wysłaniu konfiguracji sprawdź włącznik przy wejściu: pojedyncze kliknięcie ma przełączać lampy ścienne.
 
-Dalsze przykłady próśb:
+Inne przykłady próśb:
 
-- „Wylistuj cechy użytkownika.”
+- „Wypisz cechy użytkownika.”
 - „Pokaż, jakie mamy skrypty.”
 - „Podaj ustawienia termostatów: temperaturę zadaną i histerezę.” Claude odpowiada listą, np. salon 21,5 °C
   i 0,3 °C, gabinet 21,0 °C i 0,3 °C, łazienka 23,0 °C i 0,5 °C.
@@ -148,7 +150,7 @@ Dalsze przykłady próśb:
 
 ## Bezpieczeństwo
 
-Tu opisujemy, co narzędzia i Claude robią z Twoimi plikami i sterownikami, a czego nie robią.
+Tu opisuję, co narzędzia i Claude robią z Twoimi plikami i sterownikami, a czego nie robią.
 
 **Twój plik projektu.** Claude nie zmienia ani nie nadpisuje Twojego pliku projektu. Kopiuje go do folderu
 `working/<projekt>/` i pracuje na kopii. Oryginał zostaje tam, gdzie go zapisałeś.
@@ -157,21 +159,22 @@ Tu opisujemy, co narzędzia i Claude robią z Twoimi plikami i sterownikami, a c
 `working/<projekt>/`. Pliki robocze (rozpakowana kopia projektu, źródła skryptów, testy, wygenerowany kod) Claude
 trzyma w `cluAiToolset/work/`, w Twoim folderze, i usuwa po każdej zmianie. Narzędzia, które tylko czytają plik
 projektu (np. wypisują listę sterowników), rozpakowują go na chwilę do folderu tymczasowego systemu i usuwają
-zaraz po poleceniu. Reszta Twojego folderu jest tylko do odczytu: Claude jej nie zmienia, nie przenosi i nie usuwa.
+zaraz po wykonaniu polecenia. Reszta Twojego folderu jest tylko do odczytu: Claude jej nie zmienia, nie przenosi
+i nie usuwa.
 Wyjątki to plik `CLAUDE.md` z regułami dla Claude (powstaje przy przygotowaniu folderu, potem zmienia się tylko na
 Twoje polecenie) oraz podfolder `cluAiToolset`, który zmienia się przez aktualizację narzędzi, pobranie Lua do
 `.local` i pliki robocze w `work`.
 
 **Nic nie ginie.** Każda zmiana trafia do nowego pliku z kolejnym numerem wersji. Narzędzia nie nadpiszą żadnej
 starszej wersji: odmawiają zapisu do istniejącego pliku `.omp`. Claude nie usuwa z projektu sterowników, modułów,
-obiektów, skryptów ani cech użytkownika. Jeśli coś trzeba usunąć, robisz to sam w Object Managerze według jego
-instrukcji.
+obiektów, skryptów ani cech użytkownika. Jeśli coś trzeba usunąć, robisz to sam w Object Managerze według
+instrukcji od Claude.
 
 **Sterowniki.** Żadna konfiguracja nie trafia do sterowników, dopóki sam nie otworzysz nowego pliku w Object Managerze
 i nie klikniesz „Wyślij wszystko”. Claude nie wysyła do sterowników konfiguracji ani poleceń, które cokolwiek
 zmieniają. Za Twoją zgodą może odczytać log sterownika, a na Twoje wyraźne polecenie także odczytać z konsoli
-serwisowej informacje takie jak numer seryjny, wersja oprogramowania czy lista plików; używa przy tym tylko poleceń
-odczytu. Odczyt nie zmienia konfiguracji ani działania sterownika. Jeśli masz własny program zbierający logi,
+serwisowej informacje takie jak numer seryjny, wersja oprogramowania czy lista plików. Używa przy tym tylko poleceń
+odczytu. Odczyt nie zmienia konfiguracji ani działania sterownika. Jeśli masz własny program, który zbiera logi,
 w czasie odczytu może on stracić część wpisów.
 
 **Jak wrócić do poprzedniego stanu.** Otwórz w Object Managerze poprzedni plik od Claude albo swój oryginał i kliknij
@@ -182,11 +185,11 @@ cechy użytkownika ustawione tak, by pamiętały wartość po restarcie, zachowu
 zachować stan (włączony lub wyłączony) i tryb pracy. Jeśli zmiana ich dotyczyła, po powrocie sprawdź je i w razie
 potrzeby ustaw ponownie.
 
-**Sprawdzenia przed każdym przekazaniem pliku.**
+**Co jest sprawdzane, zanim dostaniesz plik (za każdym razem).**
 
-- Claude sprawdza nowy plik na komputerze: testy kodu, generator kodu z Object Managera, kontrola składni
-  i porównanie z poprzednim plikiem; plik trafia do Ciebie tylko wtedy, gdy porównanie pokazuje wyłącznie zamierzone
-  zmiany.
+- Claude sprawdza nowy plik na komputerze: uruchamia testy kodu i generator kodu z Object Managera, kontroluje
+  składnię i porównuje plik z poprzednim. Plik trafia do Ciebie tylko wtedy, gdy porównanie pokazuje wyłącznie
+  zamierzone zmiany.
 - Zmianę, która wpływa na działanie (logika skryptów, polecenia zdarzeń, wartości właściwości), sprawdza dodatkowo
   druga, niezależna sesja Claude, która dostaje tylko samą zmianę i wyniki sprawdzeń, bez toku rozumowania pierwszej.
   Proste zmiany (nowa cecha użytkownika, zmiana nazwy, nowy timer) Claude sprawdza sam według listy kontrolnej
@@ -198,14 +201,14 @@ potrzeby ustaw ponownie.
   opisał.
 
 **Klucz projektu.** Plik projektu (`.omp`) zawiera klucz zabezpieczający Twoją instalację. Narzędzia i Claude nigdy
-go nie wypisują, nie pokazują w rozmowie ani nie zapisują w instrukcjach, a drugi przegląd dostaje tylko materiały bez
-klucza. Kopie pliku w `working/` i rozpakowana kopia w plikach roboczych zawierają ten sam klucz; pliki robocze Claude
-usuwa po zakończeniu zmiany. Nie wysyłaj plików projektu obcym osobom i nie publikuj ich w internecie. Jeśli Twój
-folder jest repozytorium git, Claude zapisuje w nim tylko pliki `CHANGELOG.md`, bez plików projektu, i przed każdym
-zapisem pyta Cię o zgodę. Claude działa przez internet: pliki, które czyta (skrypty, nazwy obiektów, logi), trafiają
-do usługi Claude tak jak cała rozmowa.
+go nie wypisują, nie pokazują w rozmowie ani nie zapisują w instrukcjach, a druga sesja, która sprawdza zmianę,
+dostaje tylko materiały bez klucza. Kopie pliku w `working/` i rozpakowana kopia w plikach roboczych zawierają ten
+sam klucz; pliki robocze Claude usuwa po zakończeniu zmiany. Nie wysyłaj plików projektu obcym osobom i nie
+publikuj ich w internecie. Jeśli Twój folder jest repozytorium git, Claude zapisuje w nim tylko pliki
+`CHANGELOG.md`, bez plików projektu, i przed każdym zapisem pyta Cię o zgodę. Claude działa przez internet: pliki,
+które czyta (skrypty, nazwy obiektów, logi), trafiają do usługi Claude tak jak cała rozmowa.
 
-**Co jest instalowane i gdzie.** Narzędzia (klon repozytorium) i programy pobrane dla nich (Lua w systemach Windows
+**Co się instaluje i gdzie.** Narzędzia (klon repozytorium) i programy pobrane dla nich (Lua w systemach Windows
 i Linux) trafiają do podfolderu `cluAiToolset` w Twoim folderze. Narzędzia nie zmieniają zmiennej PATH ani profilu
 powłoki. Poza Twoim folderem Claude zapisze tylko to, na co się zgodzisz, i o każdą rzecz zapyta osobno: kopię
 instrukcji dla Claude (tzw. skill) w folderze `.claude` Twojego konta oraz programy instalowane w systemie, na
@@ -237,12 +240,12 @@ apt, winget). Samego Homebrew instaluje użytkownik.
 Wykonaj po kolei:
 
 1. Jeśli w folderze systemu nie ma jeszcze podfolderu `cluAiToolset`, sklonuj do niego repozytorium
-   (`git clone https://github.com/maciejs20/cluAiToolset cluAiToolset`). To jest wewnątrz folderu użytkownika, więc
-   nie trzeba pytać.
+   (`git clone https://github.com/maciejs20/cluAiToolset cluAiToolset`). Podfolder leży w folderze użytkownika, więc
+   nie musisz pytać.
 2. Uruchom `python3 -I cluAiToolset/tools/setup.py --check` (w systemie Windows `py -3 -I ...`) i przekaż
    użytkownikowi, czego brakuje. `setup.py` sam szuka Object Managera w zwykłych miejscach (Program Files, Pulpit,
-   Pobrane, Aplikacje) i używa jego Javy; gdy znajdzie kilka, wypisuje wszystkie i pytasz, który wysyła
-   konfigurację. Lua w systemie Windows i Linux (Debian, Ubuntu) pobierzesz do `cluAiToolset/.local/lua/` poleceniem
+   Pobrane, Aplikacje) i używa jego Javy; gdy znajdzie kilka, wypisuje wszystkie; zapytaj wtedy
+   użytkownika, którego używa do wysyłania konfiguracji. Lua w systemie Windows i Linux (Debian, Ubuntu) pobierzesz do `cluAiToolset/.local/lua/` poleceniem
    `setup.py --fetch-lua` (bez pytania; to polecenie nie instaluje skilla). Za zgodą uruchom `setup.py` bez
    `--check`: zapisuje kopię skilla w `~/.claude/skills/grenton-clu` z wpisanymi ścieżkami narzędzi, Pythona
    i Object Managera. W macOS Homebrew bywa poza PATH; `setup.py` podaje pełną ścieżkę do `brew`. Gdy `python3` jest
@@ -251,22 +254,23 @@ Wykonaj po kolei:
 
 ## Instalacja ręczna (dla zaawansowanych)
 
-Jeśli wolisz zainstalować wszystko sam, w zwykły, systemowy sposób, narzędzia też to obsługują. Sklonuj repozytorium
-w dowolne miejsce, np. do `~/cluAiToolset`, i zainstaluj skill poleceniem `python3 -I ~/cluAiToolset/tools/setup.py`
-albo skopiuj `skills/grenton-clu` do `~/.claude/skills/`; wtedy ustaw zmienną `CLUAI_HOME` na folder narzędzi.
+Jeśli wolisz zainstalować wszystko sam, tak jak zwykle instalujesz programy w systemie, narzędzia też będą z tym
+działać. Sklonuj repozytorium w dowolne miejsce, np. do `~/cluAiToolset`, i zainstaluj skill poleceniem
+`python3 -I ~/cluAiToolset/tools/setup.py` albo skopiuj `skills/grenton-clu` do `~/.claude/skills/`. Jeśli
+kopiujesz, ustaw zmienną `CLUAI_HOME` na folder narzędzi.
 Potrzebujesz Pythona 3.10 lub nowszego, Javy (JDK 11 lub nowszego albo Javy dołączonej do Object Managera, jeśli ma
 kompilator) i Lua 5.3 (w macOS 5.4).
 
 - Linux (Debian, Ubuntu): `sudo apt install lua5.3 default-jdk`.
 - macOS: `brew install lua@5.4 openjdk python`. Homebrew instalujesz sam według instrukcji ze strony https://brew.sh.
 - Windows: pobierz `lua-5.3.6_Win64_bin.zip` ze strony luabinaries.sourceforge.net, rozpakuj i dodaj folder do
-  PATH (albo uruchom w folderze narzędzi `py -3 -I tools\luatools.py --fetch`, które pobierze Lua do `.local\lua`
-  w folderze narzędzi). JDK 11 lub nowszy zainstaluj osobno (np. Eclipse Temurin) albo użyj Javy z Object Managera
-  1.14.
+  PATH (albo uruchom w folderze narzędzi `py -3 -I tools\luatools.py --fetch`; to polecenie pobierze Lua do
+  `.local\lua` w folderze narzędzi). JDK 11 lub nowszy zainstaluj osobno (np. Eclipse Temurin) albo użyj Javy
+  z Object Managera 1.14.
 
 Narzędzia znajdują programy w tej kolejności: zmienne `CLUAI_LUA` i `CLUAI_LUAC` (pełne ścieżki do `lua` i `luac`),
-folder `.local/lua` w folderze narzędzi, potem PATH i znane miejsca (np. foldery Homebrew). Object Managera podajesz
-zmienną `OM_HOME` (albo opcją `--om-home`); `setup.py` bez niej szuka go sam. Zmienną `CLUAI_HOME` ustaw na folder
+folder `.local/lua` w folderze narzędzi, potem PATH i znane miejsca (np. foldery Homebrew). Object Managera wskazujesz
+zmienną `OM_HOME` (albo opcją `--om-home`); bez niej `setup.py` szuka go sam. Zmienną `CLUAI_HOME` ustaw na folder
 narzędzi, jeśli skopiowałeś skill ręcznie, zamiast uruchomić `setup.py`. Skill szuka narzędzi najpierw w podfolderze
 `cluAiToolset` folderu, w którym uruchomiono Claude, potem w ścieżce zapisanej przez `setup.py`, na końcu w
 `CLUAI_HOME`.
