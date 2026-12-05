@@ -15,6 +15,8 @@ Commands (paths are files or directories; a directory is an unpacked project):
                                           them (handover check against the wrong project)
   thermostats <dir|file.omp>              thermostat settings and decoded weekly schedules (tools/thermostat.py)
   build <manifest.json> (--om-home DIR | --no-transpile) [--keep-work DIR]
+                                          --keep-work keeps the work directory and, with --om-home, the generated
+                                          Lua of every controller in DIR/generated/<controller>/
                                           build a new package from a manifest (docs/02-project-package.md); without
                                           --om-home the generator check is skipped and the package is a draft
                                           (last line "build: DRAFT <file>" instead of "build: OK <file>")
@@ -381,9 +383,10 @@ def verify_diff(before, after, m):
     return d
 
 
-def transpile_check(work, om_home):
+def transpile_check(work, om_home, keep_to=None):
     """Runs the OM generator and check_generated with luac; raises on generator failures, commented OML lines or
-    syntax errors. Works on Linux, macOS and Windows (om_generate.py, luatools.py)."""
+    syntax errors. When keep_to is given, the generated Lua tree (<controller>/<script>.lua) is copied there before
+    the temporary one is removed. Works on Linux, macOS and Windows (om_generate.py, luatools.py)."""
     import check_generated
     import luatools
     import om_generate
@@ -405,6 +408,8 @@ def transpile_check(work, om_home):
         rc = check_generated.main(['check_generated', out, os.path.join(work, 'scripts'), luac])
         if rc:
             raise omplib.OmpError('generated code check failed (commented OML lines or syntax errors)')
+        if keep_to:
+            shutil.copytree(out, keep_to)
     finally:
         shutil.rmtree(out, ignore_errors=True)
 
@@ -445,8 +450,9 @@ def cmd_build(args):
                 raise omplib.OmpError(f'{name}: send flag not set')
         print(f'send flag: set on {", ".join(touched_controllers(m, work))} (Object Manager offers them for sending)')
         print(f'diff: removed=0 added={len(d["added"])} changed={len(d["changed"])} (matches manifest)')
+        generated = os.path.join(tmp, 'generated') if om_home and keep else None
         if om_home:
-            transpile_check(work, om_home)
+            transpile_check(work, om_home, generated)
         else:
             # a draft never carries the delivery name: it must not be mistaken for a checked package
             m['output'] = m['output'][:-len('.omp')] + '-draft.omp'
@@ -460,6 +466,12 @@ def cmd_build(args):
         except omplib.OmpError:
             os.remove(m['output'])
             raise
+        if generated:
+            # after pack and re-read, so that the generated tree inside the kept work directory is not part of them
+            kept = os.path.join(work, 'generated')
+            shutil.rmtree(kept, ignore_errors=True)
+            shutil.copytree(generated, kept)
+            print(f'generated Lua kept in {kept}')
         print_controllers(work)
         print(f'build: {"OK" if om_home else "DRAFT"} {m["output"]}')
         return 0

@@ -64,7 +64,8 @@ Commands (`python3 -I <toolset>/tools/<tool>`; the syntax is in each tool's docs
 - `omp.py diff <old> <new> [--manifest <m.json>]`: removed, added, changed items; exit 1 when anything was removed.
 - `omp.py raw <dir|file.omp>`: checks the indexes of `RAW-ALLOWED` scripts against the module interfaces.
 - `omp.py thermostats <dir|file.omp>`: thermostat settings and decoded weekly schedules.
-- `omp.py build <manifest.json> --om-home <OM dir> [--keep-work <dir>]`: builds the package; ends `build: OK <file>`.
+- `omp.py build <manifest.json> --om-home <OM dir> [--keep-work <dir>]`: builds the package; ends `build: OK <file>`;
+  `--keep-work` also keeps the generated Lua per controller in `<dir>/generated/<controller>/`.
 - `oml_lint.py [--gate] <file.lua> ...`: `ERROR`/`WARN` lines for script sources; exit 1 on an error.
 - `om_generate.py --om-home <OM dir> <unpacked dir> <out dir>`: runs OM's generator; prints `ok=<n> fail=<n>`.
 - `check_generated.py <generated dir> <scripts dir> [luac]`: `commented_code_lines=0 syntax_errors=0` is required.
@@ -223,9 +224,12 @@ Use the quick reference above. Read only the doc sections it names for the task,
    `onInit` scripts; `oml_lint.py`.
 5. Test on the PC: generator, `check_generated.py`, tests of the generated Lua with `tools/harness/stubs.lua`.
 6. Build with the manifest; `omp.py diff <previous> <new>`.
-6a. Independent review by a separate subagent with only the material (request, manifest, sources, generated Lua,
-   build and diff output, `10-checklist.md`; never the project key); fix findings, rebuild, record the result
-   (`07-workflow.md`, step 7a).
+6a. Review (`07-workflow.md`, step 7a). A change that alters behaviour (script logic, event commands, property
+   values): a separate subagent with only the material (request, manifest, sources, generated Lua, build and diff
+   output, `10-checklist.md`; never the project key). A simple change (only new user features, renames, new timers,
+   in scripts only `PROJECT_VERSION`/`PROJECT_DATE` and removal of a header history block): the main session walks
+   `10-checklist.md` against the build and diff output and records "review: main session (simple change)" in the
+   CHANGELOG entry. Unsure which kind: subagent. Fix findings, rebuild, record the result.
 7. Add the version's entry at the top of `working/<project>/CHANGELOG.md` for the user in Polish (what
    changed, Object Manager steps click by click,
    what to send, how to tell it works, and the table of controller names, serial numbers and IP addresses from the

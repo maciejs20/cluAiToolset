@@ -41,17 +41,19 @@ def find_om(om_home):
 
 
 def classpath(plugins, work):
-    """Class path: the unpacked OM plugin with its libraries, then every readable plugin jar."""
+    """Class path: the OM plugin jar itself, its nested lib/*.jar files extracted into work/lib (not the -mac/-win
+    ones), then every readable plugin jar. The main jar is not extracted: it holds class files that differ only in
+    case (T.class and t.class), which a case-insensitive file system (macOS default) would merge; the JVM reads
+    them from the jar case-sensitively."""
     main_jar = max(glob.glob(os.path.join(plugins, 'com.grenton.om_*.jar')), key=_version_key)
-    jar_dir = os.path.join(work, 'jar')
+    parts = [_unsigned_if_stubbed(main_jar, work)]
     with zipfile.ZipFile(main_jar) as z:
-        z.extractall(jar_dir)
-    parts = [jar_dir]
-    for j in sorted(glob.glob(os.path.join(jar_dir, 'lib', '*.jar'))):
-        if not j.endswith(('-mac.jar', '-win.jar')):
-            parts.append(j)
+        for name in sorted(z.namelist()):
+            if name.startswith('lib/') and name.endswith('.jar') and name.count('/') == 1 \
+                    and not name.endswith(('-mac.jar', '-win.jar')):
+                parts.append(z.extract(name, os.path.join(work, 'jar')))
     for j in sorted(glob.glob(os.path.join(plugins, '*.jar'))):
-        if '.nl_' in os.path.basename(j):
+        if '.nl_' in os.path.basename(j) or j == main_jar:
             continue
         try:
             parts.append(_unsigned_if_stubbed(j, work))

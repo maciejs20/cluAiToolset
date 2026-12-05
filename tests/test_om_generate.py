@@ -4,7 +4,9 @@ import contextlib
 import io
 import os
 import subprocess
+import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -149,3 +151,26 @@ class EvaluateTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ClasspathTest(unittest.TestCase):
+    """classpath(): the main jar goes on the class path as it is (case-insensitive file systems), libs are extracted."""
+
+    def test_main_jar_on_path_and_no_class_files_extracted(self):
+        # a jar with entries that differ only in case must not be extracted (macOS would merge them)
+        with tempfile.TemporaryDirectory() as tmp:
+            plugins = os.path.join(tmp, 'plugins')
+            os.makedirs(plugins)
+            main = os.path.join(plugins, 'com.grenton.om_1.0.0.jar')
+            with zipfile.ZipFile(main, 'w') as z:
+                z.writestr('com/grenton/om/utils/T.class', b'a')
+                z.writestr('com/grenton/om/utils/t.class', b'b')
+                z.writestr('lib/dep.jar', b'dep')
+                z.writestr('lib/dep-mac.jar', b'mac')
+                z.writestr('lib/dep-win.jar', b'win')
+            work = os.path.join(tmp, 'work')
+            os.makedirs(work)
+            cp = om_generate.classpath(plugins, work)
+            self.assertEqual(cp[0], main)
+            self.assertEqual([os.path.basename(p) for p in cp[1:]], ['dep.jar'])
+            self.assertFalse(os.path.exists(os.path.join(work, 'jar', 'com')))

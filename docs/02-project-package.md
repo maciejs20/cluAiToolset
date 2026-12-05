@@ -171,6 +171,10 @@ script folders and renamed script files.
 7. packs the result with the entry order and compression of the base, then reads the written package back and
    compares its model with the work directory.
 
+`--keep-work <dir>` keeps the work directory and, after a successful build with `--om-home`, also writes the generated
+Lua of every controller (the output of step 6) to `<dir>/generated/<controller>/<script>.lua`, so a reviewer needs no
+second generator run. The `generated` directory is not part of the package.
+
 `--no-transpile` skips step 6 and marks the package as a draft: its name ends in `-draft.omp` and the last line is
 `build: DRAFT <file>` instead of `build: OK <file>`. A draft is never handed over.
 

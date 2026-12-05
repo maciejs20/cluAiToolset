@@ -132,13 +132,22 @@ Every `WARN` of the raw index check goes into the hand-over (script, index, mean
 Then compare with the previous package as a second, independent check:
 `python3 -I tools/omp.py diff <previous package> <new package>` must list only the intended changes.
 
-## 7a. Independent review
+## 7a. Review
 
-Before the hand-over a separate subagent reviews the change (design decision, op. 2026-12-04). It gets no summary
-of your reasoning, only the material: the request in the operator's words, the manifest, the changed and new script
-sources, the generated Lua of the changed scripts and event lists, the build output lines, the `omp.py diff` output
-and [10-checklist.md](10-checklist.md). It reports findings (file, line, what is wrong, what follows in the house),
-not opinions about style. Never give it the project key, `properties.xml` or a Gate `om.lua`.
+Who reviews depends on the kind of change (design decision, op. 2026-12-05; replaces the "every package" rule of
+op. 2026-12-04).
+
+- A change that alters behaviour (new or changed script logic, event commands, object property values) is reviewed by
+  a separate subagent. It gets no summary of your reasoning, only the material: the request in the operator's words,
+  the manifest, the changed and new script sources, the generated Lua of the changed scripts and event lists (with
+  `--keep-work <dir>` the build writes it to `<dir>/generated/<controller>/`), the build output lines, the
+  `omp.py diff` output and [10-checklist.md](10-checklist.md). It reports findings (file, line, what is wrong, what
+  follows in the house), not opinions about style. Never give it the project key, `properties.xml` or a Gate `om.lua`.
+- A simple change is reviewed by the main session, which already has the context: only new user features, renames,
+  new timers, and in scripts only the `PROJECT_VERSION`/`PROJECT_DATE` lines and the removal of a header history
+  block. The main session walks [10-checklist.md](10-checklist.md) against the build and diff output and records
+  "review: main session (simple change)" in the CHANGELOG entry.
+- When unsure which kind a change is, use the subagent.
 
 Fix every confirmed finding and build again (with the next PATCH version when a package was already handed over).
 A finding you do not fix goes into the open items of the CHANGELOG entry with the reason. Record in the entry that

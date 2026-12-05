@@ -6,6 +6,7 @@ import json
 import os
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from tests.support import fixture
 import omp
@@ -127,6 +128,25 @@ class BuildTest(unittest.TestCase):
         code, text = self.run_build('--keep-work', os.path.join(self.tmp, 'w'))
         self.assertEqual(code, 2)
         self.assertIn('pass --om-home', text)
+
+    def test_keep_work_also_keeps_generated_lua_of_every_controller(self):
+        def fake_generate(om_home, project, out):
+            os.makedirs(os.path.join(out, 'CLU221000001'))
+            Path(out, 'CLU221000001', 'calc.lua').write_text('-- generated\n', encoding='utf-8')
+            return 0, 'ok=1 fail=0', []
+        keep = os.path.join(self.tmp, 'w')
+        with mock.patch('om_generate.generate', fake_generate), \
+                mock.patch('luatools.find', return_value='luac'), \
+                mock.patch('luatools.run_env', return_value={}), \
+                mock.patch('check_generated.main', return_value=0):
+            code, text = self.run_build('--om-home', 'OM', '--keep-work', keep)
+        self.assertEqual(code, 0, text)
+        self.assertEqual(Path(keep, 'generated', 'CLU221000001', 'calc.lua').read_text(encoding='utf-8'),
+                         '-- generated\n')
+        # the generated tree must not enter the package
+        _, t = omp.load_project(os.path.join(self.tmp, 'projekt-1.1.0.omp'))
+        self.addCleanup(__import__('shutil').rmtree, t)
+        self.assertFalse(os.path.exists(os.path.join(t, 'generated')))
 
     def test_refuses_existing_output(self):
         Path(self.tmp, 'projekt-1.1.0.omp').write_bytes(b'x')

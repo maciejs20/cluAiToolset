@@ -2,6 +2,29 @@
 
 All notable changes of cluAiToolset. Format: Keep a Changelog; versions: SemVer.
 
+## [0.4.14] - 2026-12-05
+
+### Fixed
+
+- `om_generate.py` on macOS: the generator failed with `NoClassDefFoundError: com/grenton/om/utils/T (wrong name:
+  com/grenton/om/utils/t)`. The OM jar holds 133 pairs of class files that differ only in case, and extracting the
+  jar on the case-insensitive default file system merged them. The jar itself is now on the class path and only its
+  nested `lib/*.jar` files are extracted. Checked on Linux with OM 1.14.0 and a real project (`ok=60 fail=0`, build
+  `build: OK`); not run on macOS.
+
+### Added
+
+- `omp.py build --keep-work <dir>` with `--om-home` also writes the generated Lua of every controller to
+  `<dir>/generated/<controller>/`, so a reviewer needs no second generator run.
+
+### Changed
+
+- Review policy (op. 2026-12-05, replaces "every package" of op. 2026-12-04): a change that alters behaviour is
+  reviewed by a separate subagent; a simple change (new user features, renames, new timers, only the version and
+  date lines and a removed header history block in scripts) by the main session, which records "review: main
+  session (simple change)" in the CHANGELOG entry. Unsure: subagent. Changed in `07-workflow.md` 7a, the skill
+  step 6a and checklist item 37.
+
 ## [0.4.13] - 2026-12-05
 
 ### Added
