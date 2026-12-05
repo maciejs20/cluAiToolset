@@ -174,8 +174,9 @@ Add an entry for the new version at the top of `working/<project>/CHANGELOG.md` 
 
 When the house folder is a git repository, ask the user before each commit, then commit `working/<project>/CHANGELOG.md`
 (without packages); the user never has to use git (op. 2026-11-30). Report to the operator: result first, then the
-open items
-(actions, decisions, missing data), one line each.
+open items (actions, decisions, missing data), one line each. The chat summary of a change holds only the package
+name, one line per change, the user's steps and how to tell it works; everything else stays in the CHANGELOG entry
+(op. 2026-12-05).
 
 ## 9. After the operator sends the configuration
 

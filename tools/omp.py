@@ -13,6 +13,8 @@ Commands (paths are files or directories; a directory is an unpacked project):
   controllers <dir|file.omp>              name, serial number, IP address and persist=yes|no (user features can be
                                           persistent) of every controller, as CLU discovery in Object Manager shows
                                           them (handover check against the wrong project)
+  features <dir|file.omp>                 one line per user feature: 'feature: <controller> <name> type=<TYPE>
+                                          default=<value> persist=yes|no', sorted, then 'features: <n>'
   thermostats <dir|file.omp>              thermostat settings and decoded weekly schedules (tools/thermostat.py)
   build <manifest.json> (--om-home DIR | --no-transpile) [--keep-work DIR]
                                           --keep-work keeps the work directory and, with --om-home, the generated
@@ -78,6 +80,25 @@ def cmd_summary(args):
     finally:
         if tmp:
             shutil.rmtree(tmp)
+    return 0
+
+
+def cmd_features(args):
+    """Prints one 'feature: <controller> <name> type=<T> default=<v> persist=yes|no' line per user feature of a
+    project or package (sorted by controller, then name; same model reading as summary) and 'features: <n>'."""
+    if len(args) != 1:
+        raise omplib.OmpError('usage: omp.py features <dir|file.omp>')
+    d, tmp = load_project(args[0])
+    try:
+        ctrls = omplib.summarize(d)['controllers']
+    finally:
+        if tmp:
+            shutil.rmtree(tmp)
+    rows = sorted((c, f[0], f[1], f[2], 'yes' if f[3] == 'true' else 'no')
+                  for c, v in ctrls.items() for f in v['features'])
+    for c, name, ftype, default, persist in rows:
+        print(f'feature: {c} {name} type={ftype} default={default} persist={persist}')
+    print(f'features: {len(rows)}')
     return 0
 
 
@@ -522,6 +543,7 @@ COMMANDS = {
     'raw': cmd_raw,
     'build': cmd_build,
     'controllers': cmd_controllers,
+    'features': cmd_features,
     'thermostats': cmd_thermostats,
 }
 

@@ -250,6 +250,20 @@ class TempCleanupTest(unittest.TestCase):
         self.assertEqual(text, 'controller: CLU221000001 serial=221000001 ip=192.0.2.10 persist=yes\n'
                                'controller: Gate1 serial=- ip=192.0.2.11 persist=no\n')
 
+    def test_features_of_a_package(self):
+        code, text, left = self.run_cmd('features', self.base)
+        self.assertEqual((code, left), (0, set()), text)
+        self.assertEqual(text, 'feature: CLU221000001 tempLiving type=NUMBER default=0 persist=no\n'
+                               'features: 1\n')
+
+    def test_features_without_argument_is_a_usage_error(self):
+        code, text, left = self.run_cmd('features')
+        self.assertEqual((code, left), (2, set()), text)
+
+    def test_features_of_a_missing_package(self):
+        code, text, left = self.run_cmd('features', os.path.join(self.tmp, 'missing.omp'))
+        self.assertEqual((code, left), (2, set()), text)
+
     def test_controllers_of_a_missing_package(self):
         code, text, left = self.run_cmd('controllers', os.path.join(self.tmp, 'missing.omp'))
         self.assertEqual((code, left), (2, set()), text)

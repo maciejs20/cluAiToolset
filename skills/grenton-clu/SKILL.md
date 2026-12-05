@@ -35,7 +35,16 @@ packages) is your job and stays hidden from them.
   technical detail: what changes in the house, what the user must do, what the risk is; each option says what
   happens if chosen; the recommended option comes first. Only when there are very many questions, ask them together
   in the most efficient form.
-- Report results in a few sentences: what changed, what the user has to do now, how to tell it works.
+- Be brief (operator decision op. 2026-12-05). The first sentence is the answer; answer only what was asked.
+- A question about the project (list, show, explain) gets the result only: no description of how it was read, no
+  "nothing was changed", no caveat that Object Manager may have changed since. The step "ask whether anything was
+  changed in OM" stays for changes, not for read-only questions.
+- No progress narration between tool calls; at most one short line before a step that takes more than about a minute.
+- After a change the chat summary has at most: the package name, what changes (one line per change), what the user
+  does (open, send, any OM step), how to tell it works. The serial table, checks, review result and workarounds stay
+  in `working/<project>/CHANGELOG.md`; in the chat one line says the serial numbers must match the table there and
+  the user cancels otherwise.
+- Mention a tool problem or workaround only when the user must act on it.
 
 ## Where the toolset is
 
@@ -59,6 +68,8 @@ Commands (`python3 -I <toolset>/tools/<tool>`; the syntax is in each tool's docs
 - `omp.py unpack <file.omp> <dir>`: extracts a package into an empty directory.
 - `omp.py check <dir>`: static project check; prints `ERROR`/`WARN` lines and `check: errors=<n> warnings=<n>`.
 - `omp.py summary <dir|file.omp>`: JSON of controllers, scripts, features, objects, properties.
+- `omp.py features <dir|file.omp>`: `feature: <controller> <name> type=<T> default=<v> persist=yes|no` per user
+  feature, then `features: <n>`.
 - `omp.py controllers <dir|file.omp>`: `controller: <name> serial=<n> ip=<a> persist=yes|no` per controller;
   `persist=yes` = OM offers "persist" for a user feature there.
 - `omp.py diff <old> <new> [--manifest <m.json>]`: removed, added, changed items; exit 1 when anything was removed.
@@ -116,6 +127,7 @@ bump `PROJECT_VERSION` in the `onInit` scripts, `oml_lint.py`, `omp.py build`, `
 - Rename: `renames` entry; read `02-project-package.md` "Supported edits" for what a rename changes and refuses.
 - New timer: `timers` entry; the project must already hold a timer of the same controller type.
 - List controllers: `omp.py controllers <package>`.
+- List user features: `omp.py features <package>`.
 - Read a log: ask the user for it or, with consent, `clu_log.py`; `09-diagnostics.md` "Logs".
 
 Where to read (one section by heading):
@@ -235,4 +247,4 @@ Use the quick reference above. Read only the doc sections it names for the task,
    what to send, how to tell it works, and the table of controller names, serial numbers and IP addresses from the
    build with the rule "if OM shows other serial numbers or asks to assign controllers, cancel: wrong project
    open"); the Object Manager steps are File > Open project ("Plik > Otwórz projekt")
-   and "Send all" ("Wyślij wszystko"); give the user a short summary in the chat.
+   and "Send all" ("Wyślij wszystko"); give the user the short summary of "Talking to the user" in the chat.

@@ -2,6 +2,19 @@
 
 All notable changes of cluAiToolset. Format: Keep a Changelog; versions: SemVer.
 
+## [0.4.16] - 2026-12-05
+
+### Added
+
+- `omp.py features <dir|file.omp>`: lists the user features of every controller (type, default, persist), so no
+  inline parsing of `summary` is needed.
+
+### Changed
+
+- Skill "Talking to the user": answers are short (op. 2026-12-05). The first sentence is the answer; questions about
+  the project get the result only; no progress narration; the chat summary after a change has the package name, the
+  changes, the user's steps and how to check, and refers to the CHANGELOG entry for the rest.
+
 ## [0.4.15] - 2026-12-05
 
 ### Fixed
