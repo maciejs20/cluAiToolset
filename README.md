@@ -1,28 +1,31 @@
 # cluAiToolset
 
-Zmieniaj działanie swojego domu Grenton, rozmawiając z Claude. Mówisz zwykłymi słowami, co ma działać inaczej,
-a Claude przygotowuje nowy plik projektu dla Object Managera. Ty go tylko otwierasz i wysyłasz do sterowników.
+Zmieniaj działanie swojego systemu SmartHome Grenton, rozmawiając z Claude. Mówisz zwykłymi słowami, co ma
+działać inaczej, a Claude przygotowuje nowy plik projektu dla Object Managera. Ty go tylko otwierasz i wysyłasz
+do sterowników.
 
 Nie musisz programować ani wpisywać żadnych poleceń.
 
-> **Uwaga.** Narzędzia zmieniają konfigurację sterowników Twojego domu. Błąd może wyłączyć światło, ogrzewanie
-> czy rolety. Używasz ich na własną odpowiedzialność, bez żadnej gwarancji (licencja MIT). Jeśli możesz, zacznij od
-> instalacji testowej, zachowuj poprzednie pliki projektu i sprawdzaj działanie po każdej wysyłce. To nie jest
-> produkt firmy Grenton.
+> **Uwaga.** Narzędzia zmieniają konfigurację sterowników Twojego systemu SmartHome Grenton. Błąd może wyłączyć
+> światło, ogrzewanie czy rolety. Używasz ich na własną odpowiedzialność, bez żadnej gwarancji (licencja MIT). Jeśli
+> możesz, zacznij od instalacji testowej, zachowuj poprzednie pliki projektu i sprawdzaj działanie po każdej
+> wysyłce. To nie jest produkt firmy Grenton.
 
 ## Na start
 
 1. Zainstaluj Claude Code: rozszerzenie do Visual Studio Code albo aplikację Claude na komputer.
-2. Załóż na komputerze folder dla swojego domu, np. `Dom Grenton`.
+2. Załóż na komputerze folder dla swojego systemu, np. `SmartHome Grenton`.
 3. W Object Managerze zapisz swój projekt (Plik → Zapisz projekt jako…) i włóż plik `.omp` do tego folderu.
 4. Otwórz ten folder w Claude Code i napisz:
 
-   > Przygotuj ten folder do pracy z moim domem Grenton. Narzędzia są tu: https://github.com/maciejs20/cluAiToolset
+   > Przygotuj ten folder do pracy z moim systemem SmartHome Grenton. Narzędzia są tu: https://github.com/maciejs20/cluAiToolset
 
 Claude sam pobierze narzędzia i sprawdzi, czego brakuje na komputerze. Jeśli trzeba coś doinstalować, zapyta
 o zgodę i zrobi to za Ciebie. Poza Twoim folderem nic nie zmieni ani nie zainstaluje bez Twojej zgody, o każdą
 rzecz pyta osobno. Na komputerze musi być zainstalowany Object Manager (Claude korzysta z jego
-generatora kodu) oraz Java i Python. Narzędzia są sprawdzone na Linuksie; na Windows i macOS jeszcze ich nie testowano.
+generatora kodu) oraz Java i Python. Na Macu potrzebny jest też Homebrew (https://brew.sh): jego instalacja pyta
+o hasło administratora, więc instalujesz go sam w Terminalu, według instrukcji ze strony. Resztę Claude instaluje
+przez Homebrew za Twoją zgodą. Narzędzia są sprawdzone na Linuksie; na Windows i macOS jeszcze ich nie testowano.
 
 ## Jak to wygląda na co dzień
 
@@ -37,9 +40,9 @@ Claude:
 - zadaje pytania, gdy czegoś nie wie – zawsze jedno naraz, z gotowymi odpowiedziami do kliknięcia;
 - sprawdza swoją pracę na komputerze, zanim cokolwiek Ci odda;
 - zapisuje w folderze nowy plik projektu z kolejnym numerem wersji, np. `projekt-2.2.1.omp`, w podfolderze
-  `working/<projekt>/` (osobny dla każdego projektu, np. `working/projekt/` dla domu i `working/test/` dla instalacji
-  testowej), a w `working/<projekt>/CHANGELOG.md` krótką instrukcję. Poza `working/`
-  niczego nie zmienia.
+  `working/<projekt>/` (osobny dla każdego projektu, np. `working/projekt/` dla instalacji produkcyjnej
+  i `working/test/` dla instalacji testowej), a w `working/<projekt>/CHANGELOG.md` krótką instrukcję. Poza
+  `working/` niczego nie zmienia.
 
 Ty:
 
@@ -74,10 +77,13 @@ Pierwsza wiadomość użytkownika przychodzi, zanim skill jest zainstalowany. Wy
 Poza folderem, w którym Cię uruchomiono, nie zmieniaj niczego bez wyraźnej zgody użytkownika. Pytaj osobno
 o każdą rzecz (klon repozytorium, kopia skilla, każda instalacja programu, zmiana PATH), mówiąc, co i gdzie powstanie.
 
-1. Za zgodą sklonuj to repozytorium w stałe miejsce (np. `~/cluAiToolset`), jeśli go jeszcze nie ma.
+1. Za zgodą sklonuj to repozytorium w stałe miejsce poza folderem użytkownika (np. `~/cluAiToolset`), jeśli go
+   jeszcze nie ma. Nie klonuj go do folderu użytkownika.
 2. Uruchom `python3 -I tools/setup.py --check` (na Windows `py -3 -I tools/setup.py --check`) i powiedz, czego
    brakuje. Za zgodą uruchom `setup.py` bez `--check`: instaluje kopię skilla w `~/.claude/skills/grenton-clu`
    z wpisaną ścieżką narzędzi. Na macOS Homebrew bywa poza PATH; `setup.py` podaje pełną ścieżkę do `brew`.
+   Gdy `python3` jest starszy niż 3.10 (macOS ma 3.9), `setup.py` podaje ścieżkę nowszego Pythona; uruchamiaj
+   narzędzia nim.
 3. Dalej postępuj według `skills/grenton-clu/SKILL.md`. Użytkownikowi mów zwykłym językiem, bez poleceń.
 
 ## Dla zaawansowanych

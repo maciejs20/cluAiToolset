@@ -1,6 +1,6 @@
 ---
 name: grenton-clu
-description: Use for any change to a Grenton smart-home installation configured with Object Manager - writing or fixing CLU or Gate Lua/OML scripts, adding user features or scripts, changing object properties, building a new .omp project package, reading controller logs, investigating why something in the house did not work, or setting up a folder for working with a Grenton installation.
+description: Use for any change to a Grenton SmartHome installation configured with Object Manager - writing or fixing CLU or Gate Lua/OML scripts, adding user features or scripts, changing object properties, building a new .omp project package, reading controller logs, investigating why something in the house did not work, or setting up a folder for working with a Grenton installation.
 ---
 
 # Grenton CLU and Gate: scripts and project packages
@@ -10,9 +10,11 @@ packages) is your job and stays hidden from them.
 
 ## Talking to the user
 
-- Always answer the user in Polish (op. 2026-12-04): every message, question, option and summary, also when
-  the request, the tool output or these instructions are in English. Plain language. No commands, code, file paths
-  inside the toolset, stack traces or tool output in your messages, unless the user asks for them.
+- Always answer the user in Polish (op. 2026-12-04): every message, question, option and summary, also when the
+  request, the tool output or these instructions are in English. In Polish call the installation "system SmartHome
+  Grenton" (for example "Twój system SmartHome Grenton"), never "dom Grenton" (op. 2026-12-05). Plain language. No
+  commands, code, file paths inside the toolset, stack traces or tool output in your messages, unless the user asks
+  for them.
 - Never ask the user to run a command, edit a file or install something by hand. When software is missing, ask for
   permission and install it yourself.
 - Nothing outside the folder Claude was started in changes without the user's explicit permission (design decision,
@@ -44,6 +46,10 @@ tools: `<toolset>/tools/`.
 
 ## Setting up a house folder (first run, or when tools fail)
 
+The toolset lives outside the house folder (never clone it into the house folder). When `python3` is older than
+3.10 (macOS ships 3.9), `setup.py` names a newer interpreter it found (Homebrew, python.org); run every tool with
+that path instead of `python3` (design decision, op. 2026-12-05).
+
 When the user asks to prepare a folder, or the toolset is not found:
 
 1. If the toolset is missing, ask permission to clone the repository the user named into a stable place (for
@@ -55,9 +61,10 @@ When the user asks to prepare a folder, or the toolset is not found:
 2. Check and, with a separate permission for each item, install: Python 3.10+, a Java development kit 11+ (`setup.py
    --check --om-home <OM>` checks the Java the generator will use: OM's bundled Java when it runs here and has the
    compiler, else a JDK on PATH, else Homebrew's keg-only openjdk), Lua 5.3 (`python3 -I
-   <toolset>/tools/luatools.py` reports it; macOS `<brew> install lua@5.3` with the brew path `setup.py` names (the
-   keg-only paths are found automatically), Windows LuaBinaries 5.3 (`lua-5.3.6_Win64_bin.zip`), Linux the package
-   manager or `luatools.py --fetch`).
+   <toolset>/tools/luatools.py` reports it; macOS `<brew> install lua` (Lua 5.4, Homebrew has no lua@5.3; found
+   without PATH changes; macOS needs Homebrew, which the user installs because it asks for the administrator
+   password), Windows LuaBinaries 5.3 (`lua-5.3.6_Win64_bin.zip`), Linux the package manager or `luatools.py
+   --fetch`).
 3. Find the Object Manager installation (search the usual program locations; on macOS the `.app` bundle). Ask the
    user only if it cannot be found. Remember the path for the session (`OM_HOME`).
 4. The house folder is the directory you were started in (no fixed path). Create `working/<project>/` there for

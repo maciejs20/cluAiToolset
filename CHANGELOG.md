@@ -2,6 +2,23 @@
 
 All notable changes of cluAiToolset. Format: Keep a Changelog; versions: SemVer.
 
+## [0.4.10] - 2026-12-05
+
+### Added
+
+- `setup.find_python`: when the running Python is older than 3.10 (macOS ships 3.9), a newer one on PATH, in
+  Homebrew or python.org directories is found and named; the tools are then run with it (first macOS run).
+
+### Changed
+
+- macOS: Lua 5.4 from Homebrew (`brew install lua`) when there is no 5.3, because Homebrew no longer has lua@5.3
+  (op. 2026-12-05); `luatools.version`, `LUA_VERSION=` line, setup notes 5.4; `oml_lint` blocks the 5.4-only local
+  attributes `<const>` and `<close>`; required fact. Linux and Windows still require 5.3.
+- README: Homebrew is required on macOS and installed by the user (administrator password) (op. 2026-12-05).
+- The toolset is cloned outside the house folder, never into it (skill, README); found on the first macOS run.
+- Polish wording: the installation is "system SmartHome Grenton", never "dom Grenton" (op. 2026-12-05); README
+  (start prompt, folder name), skill rule; "Grenton SmartHome" in the skill description and the house template.
+
 ## [0.4.9] - 2026-12-05
 
 ### Added

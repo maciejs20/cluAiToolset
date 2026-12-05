@@ -1,4 +1,4 @@
-# Grenton house folder: rules for Claude
+# Grenton SmartHome folder: rules for Claude
 
 This folder holds the Object Manager projects of one Grenton installation. All work on them follows cluAiToolset:
 https://github.com/maciejs20/cluAiToolset (skill `grenton-clu`, documentation in `docs/`, tools in `tools/`).

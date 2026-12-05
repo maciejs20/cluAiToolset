@@ -19,6 +19,7 @@ DOCS = Path(fixture.ROOT, 'docs')
 SKILL = Path(fixture.ROOT, 'skills', 'grenton-clu', 'SKILL.md')
 
 REQUIRED = [
+    ('macOS uses Lua 5.4 from Homebrew', '07-workflow.md', r'Homebrew no longer has lua@5\.3'),
     ('nothing outside the house folder without permission', '07-workflow.md',
      r"Nothing outside the folder Claude was started in changes without the user's explicit permission"),
     ('handover lists controller serials', '07-workflow.md', r'serial numbers Object Manager shows must match'),
