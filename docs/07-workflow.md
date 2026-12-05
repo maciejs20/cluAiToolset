@@ -8,13 +8,22 @@ reported as not done; nothing is "probably fine".
 - Python 3.10 or newer (`python3`). Only the standard library is used. Every command in these docs is run by Claude, not
   typed by the user; on Windows the launcher is `py -3` instead of `python3`.
 - A Java development kit 11 or newer for the generator check. The runner uses the Java bundled with Object Manager
-  when it runs on this system and has the compiler module (a Windows build of OM only on Windows), otherwise the one
-  on PATH (tested with Java 25). `python3 -I tools/setup.py --check --om-home <OM>` checks exactly that Java.
+  when it runs on this system and has the compiler module (a Windows build of OM only on Windows), otherwise a JDK
+  on PATH, else Homebrew's keg-only openjdk (`/opt/homebrew/opt/openjdk/bin`, `/usr/local/opt/openjdk/bin`) (tested
+  with Java 25). `python3 -I tools/setup.py --check --om-home <OM>` checks exactly that Java.
 - An Object Manager installation (the version that will send the configuration; tested with OM 1.13.1). Pass its
   directory as `--om-home` or set `OM_HOME`.
-- Lua 5.3 (`luac` and `lua`) for syntax checks and PC tests: macOS `brew install lua@5.3`, Windows LuaBinaries 5.3
-  (`luac53.exe`, `lua53.exe`) on PATH or `CLUAI_LUAC`/`CLUAI_LUA`, Linux `apt install lua5.3` or
-  `python3 -I tools/luatools.py --fetch`. `python3 -I tools/luatools.py` shows what was found.
+- Lua 5.3 (`luac` and `lua`) for syntax checks and PC tests, installed only with the user's permission: macOS
+  `<brew> install lua@5.3`, Windows LuaBinaries 5.3 (`luac53.exe`, `lua53.exe`) on PATH or `CLUAI_LUAC`/`CLUAI_LUA`,
+  Linux `apt install lua5.3` or `python3 -I tools/luatools.py --fetch`. `python3 -I tools/luatools.py` shows what
+  was found.
+- Nothing outside the folder Claude was started in changes without the user's explicit permission (design decision,
+  op. 2026-12-05): the toolset clone, the skill copy in `~/.claude/skills`, the Lua cache of `luatools.py --fetch`,
+  every program installation (Homebrew, apt, winget, a JDK, Lua) and every PATH or shell profile change. Ask for
+  each one separately with the question tool, naming what is installed or written and where; until then run only
+  checks (`setup.py --check`, `luatools.py`). Homebrew is often outside PATH on macOS: `setup.py` finds it in
+  `/opt/homebrew/bin` and `/usr/local/bin` and names its full path in the install hints; use that path instead of
+  changing PATH.
 - The house folder has a `CLAUDE.md` copied from `templates/house-CLAUDE.md` at set-up; it names this toolset by
   its repository address, never by a path on one computer (design decision, op. 2026-12-04).
 - The house folder is the directory Claude was started in; no path is fixed. The toolset writes only into

@@ -15,6 +15,13 @@ packages) is your job and stays hidden from them.
   inside the toolset, stack traces or tool output in your messages, unless the user asks for them.
 - Never ask the user to run a command, edit a file or install something by hand. When software is missing, ask for
   permission and install it yourself.
+- Nothing outside the folder Claude was started in changes without the user's explicit permission (design decision,
+  op. 2026-12-05): the toolset clone, the skill copy in `~/.claude/skills`, the Lua cache of `luatools.py --fetch`,
+  every program installation (Homebrew, apt, winget, a JDK, Lua) and every PATH or shell profile change. Ask for
+  each one separately with the question tool, naming what is installed or written and where; until then run only
+  checks (`setup.py --check`, `luatools.py`). Homebrew is often outside PATH on macOS: `setup.py` finds it in
+  `/opt/homebrew/bin` and `/usr/local/bin` and names its full path in the install hints; use that path instead of
+  changing PATH.
 - The only things the user does: Object Manager steps that the tools cannot do (open the project file, add a new
   object, send the configuration), described click by click, and physical checks in the house ("open the window,
   tell me if the light blinks"). Scripts, user features, object properties, event commands, renames
@@ -39,17 +46,18 @@ tools: `<toolset>/tools/`.
 
 When the user asks to prepare a folder, or the toolset is not found:
 
-1. If the toolset is missing, clone the repository the user named into a stable place (for example
-   `~/cluAiToolset`) and run `python3 -I <toolset>/tools/setup.py` (on Windows `py -3`). It installs the skill copy
+1. If the toolset is missing, ask permission to clone the repository the user named into a stable place (for
+   example `~/cluAiToolset`); then run `python3 -I <toolset>/tools/setup.py --check` (on Windows `py -3`), report
+   what is missing and ask permission before `setup.py` without `--check`, which installs the skill copy
    in `~/.claude/skills/grenton-clu` (on Windows `%USERPROFILE%\.claude\skills\grenton-clu`) with the toolset path
    written in and checks Java and Lua; `--check` only checks. The README tells Claude the same, because the user's
    first prompt arrives before this skill exists.
-2. Check and, with permission, install: Python 3.10+, a Java development kit 11+ (`setup.py --check --om-home <OM>`
-   checks the Java the generator will use: OM's bundled Java when it runs here and has the compiler, else the one on
-   PATH), Lua 5.3 (`python3 -I <toolset>/tools/luatools.py`
-   reports it; macOS `brew install lua@5.3` (the keg-only paths are found automatically), Windows LuaBinaries 5.3
-   (`lua-5.3.6_Win64_bin.zip`), Linux the package manager or
-   `luatools.py --fetch`).
+2. Check and, with a separate permission for each item, install: Python 3.10+, a Java development kit 11+ (`setup.py
+   --check --om-home <OM>` checks the Java the generator will use: OM's bundled Java when it runs here and has the
+   compiler, else a JDK on PATH, else Homebrew's keg-only openjdk), Lua 5.3 (`python3 -I
+   <toolset>/tools/luatools.py` reports it; macOS `<brew> install lua@5.3` with the brew path `setup.py` names (the
+   keg-only paths are found automatically), Windows LuaBinaries 5.3 (`lua-5.3.6_Win64_bin.zip`), Linux the package
+   manager or `luatools.py --fetch`).
 3. Find the Object Manager installation (search the usual program locations; on macOS the `.app` bundle). Ask the
    user only if it cannot be found. Remember the path for the session (`OM_HOME`).
 4. The house folder is the directory you were started in (no fixed path). Create `working/<project>/` there for

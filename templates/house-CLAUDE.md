@@ -6,8 +6,11 @@ https://github.com/maciejs20/cluAiToolset (skill `grenton-clu`, documentation in
 ## Toolset
 
 - Use the installed skill `grenton-clu`; it names where the toolset is on this computer. When the skill or the
-  toolset is missing, clone https://github.com/maciejs20/cluAiToolset into a stable place outside this folder and run
-  its `tools/setup.py`, as its README describes. This file never names a path on a particular computer.
+  toolset is missing, ask the user's permission, then clone https://github.com/maciejs20/cluAiToolset into a stable
+  place outside this folder and run its `tools/setup.py`, as its README describes.
+- Nothing outside this folder changes without the user's explicit permission, asked separately for each item: the
+  toolset clone, the skill copy, every program installation (Homebrew, a JDK, Lua) and every PATH change. This file
+  never names a path on a particular computer.
 - Follow the skill and `docs/07-workflow.md` for every change; the rules there take precedence over habits.
 
 ## Language

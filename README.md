@@ -20,7 +20,8 @@ Nie musisz programować ani wpisywać żadnych poleceń.
    > Przygotuj ten folder do pracy z moim domem Grenton. Narzędzia są tu: https://github.com/maciejs20/cluAiToolset
 
 Claude sam pobierze narzędzia i sprawdzi, czego brakuje na komputerze. Jeśli trzeba coś doinstalować, zapyta
-o zgodę i zrobi to za Ciebie. Na komputerze musi być zainstalowany Object Manager (Claude korzysta z jego
+o zgodę i zrobi to za Ciebie. Poza Twoim folderem nic nie zmieni ani nie zainstaluje bez Twojej zgody, o każdą
+rzecz pyta osobno. Na komputerze musi być zainstalowany Object Manager (Claude korzysta z jego
 generatora kodu) oraz Java i Python. Narzędzia są sprawdzone na Linuksie; na Windows i macOS jeszcze ich nie testowano.
 
 ## Jak to wygląda na co dzień
@@ -70,9 +71,13 @@ wrócić do starszej wersji. Po wysłaniu sterownik zapisuje w swoim logu numer 
 
 Pierwsza wiadomość użytkownika przychodzi, zanim skill jest zainstalowany. Wykonaj po kolei:
 
-1. Sklonuj to repozytorium w stałe miejsce (np. `~/cluAiToolset`), jeśli go jeszcze nie ma.
-2. Uruchom `python3 -I tools/setup.py` (na Windows `py -3 -I tools/setup.py`). Skrypt instaluje kopię skilla
-   w `~/.claude/skills/grenton-clu` z wpisaną ścieżką narzędzi oraz sprawdza Javę i Lua. `--check` tylko sprawdza.
+Poza folderem, w którym Cię uruchomiono, nie zmieniaj niczego bez wyraźnej zgody użytkownika. Pytaj osobno
+o każdą rzecz (klon repozytorium, kopia skilla, każda instalacja programu, zmiana PATH), mówiąc, co i gdzie powstanie.
+
+1. Za zgodą sklonuj to repozytorium w stałe miejsce (np. `~/cluAiToolset`), jeśli go jeszcze nie ma.
+2. Uruchom `python3 -I tools/setup.py --check` (na Windows `py -3 -I tools/setup.py --check`) i powiedz, czego
+   brakuje. Za zgodą uruchom `setup.py` bez `--check`: instaluje kopię skilla w `~/.claude/skills/grenton-clu`
+   z wpisaną ścieżką narzędzi. Na macOS Homebrew bywa poza PATH; `setup.py` podaje pełną ścieżkę do `brew`.
 3. Dalej postępuj według `skills/grenton-clu/SKILL.md`. Użytkownikowi mów zwykłym językiem, bez poleceń.
 
 ## Dla zaawansowanych

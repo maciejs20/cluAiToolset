@@ -19,6 +19,8 @@ DOCS = Path(fixture.ROOT, 'docs')
 SKILL = Path(fixture.ROOT, 'skills', 'grenton-clu', 'SKILL.md')
 
 REQUIRED = [
+    ('nothing outside the house folder without permission', '07-workflow.md',
+     r"Nothing outside the folder Claude was started in changes without the user's explicit permission"),
     ('handover lists controller serials', '07-workflow.md', r'serial numbers Object Manager shows must match'),
     ('assignment takes rest of line', '03-oml-generator.md', r'takes the rest of the line'),
     ('no -> in comments', '03-oml-generator.md', r'No `->` in any comment'),

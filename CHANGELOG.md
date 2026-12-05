@@ -2,6 +2,21 @@
 
 All notable changes of cluAiToolset. Format: Keep a Changelog; versions: SemVer.
 
+## [0.4.9] - 2026-12-05
+
+### Added
+
+- `luatools.find_brew`, `luatools.brew_hint`: Homebrew is found also outside PATH (`/opt/homebrew/bin`,
+  `/usr/local/bin`); install hints name its full path; `setup.py` prints a `brew:` line on macOS.
+- `om_generate.path_java`: a JDK installed keg-only by Homebrew (`opt/openjdk/bin`) is used when java on PATH is the
+  macOS stub or lacks the compiler; `setup.py` checks the same java.
+
+### Changed
+
+- Nothing outside the folder Claude was started in changes without the user's explicit permission, asked separately
+  for each item: toolset clone, skill copy, Lua cache, program installations, PATH changes (op. 2026-12-05). Skill,
+  `docs/07-workflow.md`, `templates/house-CLAUDE.md`, README; setup runs `--check` first; required fact.
+
 ## [0.4.8] - 2026-12-05
 
 ### Added
