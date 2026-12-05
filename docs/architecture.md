@@ -7,12 +7,12 @@
 | Interfaces | `tools/` | `interfaces.py`: `load`, `controller` (controller and object interfaces from `system-gm.json`, without the project key) | `tests/test_rawcheck.py` |
 | Raw index check | `tools/` | `rawcheck.py`: `check`, `check_script`, `raw_allowed_scripts` | `tests/test_rawcheck.py`; used by `omp.py build` and `omp.py raw` |
 | Source linter | `tools/` | `oml_lint.py`: `lint_text`, `raw_allowed`, command line | `tests/test_oml_lint.py` |
-| Generator runner | `tools/`, `tools/om_headless/` | `om_generate.py`: `generate`, `find_om`, `find_java`, `has_compiler`, command line; `om_headless/OmGenUser.java`, `Compile.java`, `stubsrc/` | `tests/test_om_generate.py`; real OM run (manual, see CLAUDE.md) |
+| Generator runner | `tools/`, `tools/om_headless/` | `om_generate.py`: `generate`, `find_om`, `find_java`, `path_java`, `has_compiler`, command line; `om_headless/OmGenUser.java`, `Compile.java`, `stubsrc/` | `tests/test_om_generate.py`; real OM run (manual, see CLAUDE.md) |
 | Generated code check | `tools/` | `check_generated.py`: `commented_lines`, `inactive_lines`, `main` | `tests/test_check_generated.py`; used by `omp.py build` |
 | Deployed code comparison | `tools/` | `compare_user_lua.py`: `split_functions`, `compare`, `function_diff`, command line | `tests/test_compare_user_lua.py` |
 | Log reader | `tools/` | `clu_log.py`: `read_log`, `strip_iac`, command line | `tests/test_clu_log.py` |
 | Installer | `tools/` | `setup.py`: `install_skill`, `check_java`, `check_lua`, `check_python`, command line | `tests/test_setup.py` |
-| Lua finder | `tools/` | `luatools.py`: `find`, `run_env`, `fetch_debian` | `tests/test_luatools.py` |
+| Lua finder | `tools/` | `luatools.py`: `find`, `run_env`, `fetch_debian`, `find_brew`, `brew_hint` | `tests/test_luatools.py` |
 | PC test harness | `tools/harness/` | `stubs.lua` | `tests/lua/test_harness_example.lua` |
 | Documentation | `docs/`, `skills/grenton-clu/` | Markdown | `tests/test_docs.py` |
 | Check runner | `scripts/` | `check.py` | runs all of the above |

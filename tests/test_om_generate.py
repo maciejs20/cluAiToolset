@@ -93,6 +93,19 @@ class FindJavaTest(unittest.TestCase):
                 mock.patch.object(om_generate.shutil, 'which', return_value='/usr/bin/java'):
             self.assertEqual(om_generate.find_java(self.plugins), '/usr/bin/java')
 
+    def test_keg_jdk_used_when_path_java_is_a_stub(self):
+        keg = os.path.join(self.tmp, 'keg')
+        os.makedirs(keg)
+        jk = os.path.join(keg, 'java.exe' if os.name == 'nt' else 'java')
+        Path(jk).write_text('', encoding='utf-8')
+        os.chmod(jk, 0o755)
+        works = lambda j: j == jk  # noqa: E731
+        with mock.patch.object(om_generate, '_runs', side_effect=works), \
+                mock.patch.object(om_generate, 'has_compiler', side_effect=works), \
+                mock.patch.object(om_generate.shutil, 'which',
+                                  side_effect=lambda n, path=None: jk if path == keg else '/usr/bin/java'):
+            self.assertEqual(om_generate.path_java(keg_dirs=(keg,)), jk)
+
     def test_error_when_no_java_at_all(self):
         os.remove(self.bundled)
         with mock.patch.object(om_generate.shutil, 'which', return_value=None):

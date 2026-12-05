@@ -83,15 +83,31 @@ def _unsigned_if_stubbed(jar, work):
 
 def find_java(plugins):
     """java executable: the one bundled with OM (<OM>/jre/bin) when it runs on this system and has the compiler
-    module, else java on PATH; RuntimeError when none."""
+    module, else path_java(); RuntimeError when none."""
     root = os.path.dirname(plugins)
     p = os.path.join(root, 'jre', 'bin', 'java.exe' if os.name == 'nt' else 'java')
     if os.path.isfile(p) and _runs(p) and has_compiler(p):
         return p
-    java = shutil.which('java')
+    java = path_java()
     if java is None:
         raise RuntimeError('java not found: install a JDK 11 or newer')
     return java
+
+
+# Homebrew installs openjdk keg-only: its java is not linked into the PATH (Apple silicon and Intel prefixes)
+JDK_KEG_DIRS = ('/opt/homebrew/opt/openjdk/bin', '/usr/local/opt/openjdk/bin')
+
+
+def path_java(keg_dirs=JDK_KEG_DIRS):
+    """java outside Object Manager: java on PATH when it runs and has the compiler, else the first such java in
+    keg_dirs, else java on PATH as it is (the caller reports a java that does not run or lacks the compiler, for
+    example the macOS /usr/bin/java stub without a JDK), else None."""
+    first = shutil.which('java')
+    cands = [first] + [shutil.which('java', path=d) for d in keg_dirs]
+    for c in cands:
+        if c and _runs(c) and has_compiler(c):
+            return c
+    return first
 
 
 def has_compiler(java):

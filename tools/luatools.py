@@ -18,6 +18,8 @@ NAMES = {'luac': ('luac5.3', 'luac53', 'luac'), 'lua': ('lua5.3', 'lua53', 'lua'
 ENV = {'luac': 'CLUAI_LUAC', 'lua': 'CLUAI_LUA'}
 # Homebrew installs lua@5.3 keg-only: its binaries are not linked into the PATH (Apple silicon and Intel prefixes)
 KEG_DIRS = ('/opt/homebrew/opt/lua@5.3/bin', '/usr/local/opt/lua@5.3/bin')
+# Homebrew's own binary: a GUI-started shell often lacks these directories in PATH (Apple silicon and Intel prefixes)
+BREW_PATHS = ('/opt/homebrew/bin/brew', '/usr/local/bin/brew')
 CACHE = os.path.join(os.path.expanduser('~'), '.cache', 'cluAiToolset', 'lua53')
 
 
@@ -74,10 +76,30 @@ def fetch_debian():
     shutil.rmtree(deb)
 
 
+def find_brew(paths=BREW_PATHS):
+    """Path of the Homebrew binary: brew on PATH, else the first existing file of paths; None when absent."""
+    p = shutil.which('brew')
+    if p:
+        return p
+    for cand in paths:
+        if os.path.isfile(cand) and os.access(cand, os.X_OK):
+            return cand
+    return None
+
+
+def brew_hint(formula, brew=None):
+    """macOS install hint for formula with the full path of brew (found also outside PATH); asks for Homebrew when
+    it is absent. brew defaults to find_brew()."""
+    brew = brew or find_brew()
+    if brew is None:
+        return f'macOS: Homebrew not found (https://brew.sh), then brew install {formula}'
+    return f'macOS: {brew} install {formula}'
+
+
 def hint():
     """One-line install hint for Lua 5.3 for the current operating system."""
     if sys.platform == 'darwin':
-        return 'macOS: brew install lua@5.3 (found in the keg-only directory without linking)'
+        return brew_hint('lua@5.3') + ' (found in the keg-only directory without linking)'
     if os.name == 'nt':
         return ('Windows: Lua 5.3 Windows binaries (LuaBinaries, lua-5.3.6_Win64_bin.zip from '
                 'luabinaries.sourceforge.net); put lua53.exe and luac53.exe on PATH or set CLUAI_LUA/CLUAI_LUAC')

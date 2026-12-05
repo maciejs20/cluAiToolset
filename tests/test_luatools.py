@@ -4,6 +4,7 @@ import os
 import stat
 import sys
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from tests.support import fixture
@@ -105,6 +106,20 @@ class HintTest(unittest.TestCase):
     def test_macos_hint_names_brew_formula(self):
         with mock.patch.object(sys, 'platform', 'darwin'):
             self.assertIn('brew install lua@5.3', luatools.hint())
+
+    def test_brew_outside_path_is_found_and_named_in_hint(self):
+        tmp = fixture.tempdir(self)
+        brew = os.path.join(tmp, 'brew')
+        Path(brew).write_text('', encoding='utf-8')
+        os.chmod(brew, 0o755)
+        with mock.patch.object(luatools.shutil, 'which', return_value=None):
+            found = luatools.find_brew(paths=(os.path.join(tmp, 'missing'), brew))
+        self.assertEqual(found, brew)
+        self.assertEqual(luatools.brew_hint('lua@5.3', brew), f'macOS: {brew} install lua@5.3')
+
+    def test_hint_without_brew_points_to_homebrew(self):
+        with mock.patch.object(luatools, 'find_brew', return_value=None):
+            self.assertIn('Homebrew not found', luatools.brew_hint('lua@5.3'))
 
 
 if __name__ == '__main__':

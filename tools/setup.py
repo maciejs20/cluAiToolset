@@ -72,16 +72,16 @@ def install_skill(target_root, check_only=False, toolset=TOOLSET):
 def java_hint():
     """Install hint for a JDK for the current operating system."""
     if sys.platform == 'darwin':
-        return 'macOS: brew install openjdk (JDK 11 or newer)'
+        return luatools.brew_hint('openjdk') + ' (JDK 11 or newer; found in the keg-only directory without linking)'
     if os.name == 'nt':
         return 'Windows: install a JDK 11 or newer (for example Eclipse Temurin) and put its bin folder on PATH'
     return 'Linux: install a JDK 11 or newer with the package manager (for example apt install default-jdk)'
 
 
 def _java_to_check(om_home):
-    """(java path or None, note): the java om_generate.find_java picks for om_home, or java on PATH without it."""
+    """(java path or None, note): the java om_generate.find_java picks for om_home, or om_generate.path_java() without it."""
     if not om_home:
-        return shutil.which('java'), '(on PATH; pass --om-home to check the Java used with Object Manager)'
+        return om_generate.path_java(), '(outside OM; pass --om-home to check the Java used with Object Manager)'
     try:
         plugins, _conf = om_generate.find_om(om_home)
         return om_generate.find_java(plugins), '(used by om_generate.py with this Object Manager)'
@@ -124,6 +124,8 @@ def run(root, check_only, om_home=None):
     for name, (ok, text) in (('python', check_python()), ('java', check_java(om_home)), ('lua', check_lua())):
         lines.append(f'{name}: {"ok" if ok else "MISSING"} {text}')
         missing = missing or not ok
+    if sys.platform == 'darwin':
+        lines.append(f'brew: {luatools.find_brew() or "not found"}')
     return lines, int(missing)
 
 
