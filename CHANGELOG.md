@@ -2,6 +2,13 @@
 
 All notable changes of cluAiToolset. Format: Keep a Changelog; versions: SemVer.
 
+## [0.4.15] - 2026-12-05
+
+### Fixed
+
+- Tests: the Lua search tests no longer see the Homebrew directories of the machine they run on; on a Mac with
+  lua@5.4 installed `test_nothing_found` failed after 0.4.12 (found on the first macOS update).
+
 ## [0.4.14] - 2026-12-05
 
 ### Fixed

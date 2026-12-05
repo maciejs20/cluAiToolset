@@ -32,6 +32,9 @@ class FindTest(unittest.TestCase):
         env['PATH'] = self.bin
         for patcher in (mock.patch.dict(os.environ, env, clear=True),
                         mock.patch.object(luatools, 'KEG_DIRS', (self.keg,)),
+                        # the real Homebrew directories of the machine running the tests stay out of every test
+                        mock.patch.object(luatools, 'BREW_BIN_DIRS', ()),
+                        mock.patch.object(luatools, 'KEG_DIRS_54', ()),
                         mock.patch.object(luatools, 'CACHE', os.path.join(self.tmp, 'cache'))):
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -81,6 +84,10 @@ class FindTest(unittest.TestCase):
 
     def test_nothing_found(self):
         self.assertIsNone(luatools.find('lua'))
+
+    def test_nothing_found_on_macos(self):
+        with mock.patch.object(sys, 'platform', 'darwin'):
+            self.assertIsNone(luatools.find('lua'))
 
     def test_explicit_env_variable_is_used_and_validated(self):
         good = fake_bin(self.tmp, 'mine', 'Lua 5.3.6  Copyright')
