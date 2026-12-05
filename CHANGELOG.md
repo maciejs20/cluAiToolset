@@ -2,6 +2,13 @@
 
 All notable changes of cluAiToolset. Format: Keep a Changelog; versions: SemVer.
 
+## [0.4.11] - 2026-12-05
+
+### Changed
+
+- README: full Polish language review (grammar, word forms, sentence order); the project is saved in the folder
+  with File > Save project as, instead of the wrong "włóż plik" wording. No fact changed.
+
 ## [0.4.10] - 2026-12-05
 
 ### Added
