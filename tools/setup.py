@@ -1,20 +1,34 @@
 """setup: one-time preparation of a machine for the toolset; run by Claude, not by the user (Linux, macOS, Windows).
 
 Installs the skill `skills/grenton-clu` into the Claude skills directory (`~/.claude/skills/grenton-clu`, on Windows
-`%USERPROFILE%\\.claude\\skills\\grenton-clu`) as a copy (no symlink, so no administrator rights are needed) and writes
-the absolute path of this toolset into the installed SKILL.md and into `toolset-path.txt` next to it, so the skill
-finds the toolset without CLUAI_HOME. The full path of a Python 3.10+ interpreter (the running one, else the one
-find_python finds) goes into the "Installed copy:" line and into `python-path.txt`, so tools never run with the
-older `python3` of PATH (macOS ships 3.9). It then checks Python 3.10+ (when the running Python is older,
-find_python names a newer interpreter on PATH, from Homebrew or python.org), Java (a JDK 11+ with the compiler
-module) and Lua 5.3 (5.4 from Homebrew on macOS) and prints what is missing with an install hint for the current operating system. With --om-home (or the
-OM_HOME environment variable) the Java check takes the java that om_generate.py will use for that Object Manager
-(its bundled Java when that runs here and has the compiler, else java on PATH); without it, java on PATH.
+`%USERPROFILE%\\.claude\\skills\\grenton-clu`; --skills-dir changes it) as a copy (no symlink, so no administrator
+rights are needed). That directory is outside the house folder, so Claude asks the user first. The toolset itself is
+cloned into the house folder (`<house>/cluAiToolset/`) and everything downloaded for the tools goes to
+`<toolset>/.local/` (luatools.py); nothing changes PATH or a shell profile (op. 2026-12-05). The installed copy gets
+the absolute path of this toolset in SKILL.md and in `toolset-path.txt` next to it (the skill looks first for
+`./cluAiToolset` of the folder Claude was started in; this path is the fallback). The full path of a Python 3.10+
+interpreter (the running one, else the one find_python finds) goes into the "Installed copy:" line and into
+`python-path.txt`, so tools never run with the older `python3` of PATH (macOS ships 3.9). It then checks Python
+3.10+ (when the running Python is older, find_python names a newer interpreter on PATH, from Homebrew or
+python.org), Java (a JDK 11+ with the compiler module) and Lua 5.3 (5.4 from Homebrew on macOS) and prints what is
+missing with an install hint for the current operating system. --fetch-lua downloads Lua into `<toolset>/.local/lua/`
+(Windows and Linux; macOS needs Homebrew, a system install).
+Object Manager: with --om-home (or the OM_HOME environment variable) that directory is used; without either,
+find_om_home looks in the usual places (Program Files, Desktop, Downloads, Applications, the home folder) and the
+newest version found wins. The result goes into `om-home.txt` next to the installed SKILL.md and into the
+"Installed copy:" line. The Java check uses the java om_generate.py will use for that Object Manager (its bundled
+Java when that runs here and has the compiler, else java on PATH); without an Object Manager it checks java on PATH.
 Idempotent: a second run changes nothing when the installed copy is current. `--check` changes nothing and exits 1
 when anything is missing or outdated.
-Usage: python3 -I setup.py [--check] [--skills-dir <dir>] [--om-home <Object Manager dir>]
+Both modes work (op. 2026-12-05): the house-folder install above, and a manual one (toolset cloned anywhere, Lua
+and Java installed system-wide and found through PATH, CLUAI_LUA/CLUAI_LUAC, OM_HOME or CLUAI_HOME); a toolset
+outside any house folder simply has no `.local` unless --fetch-lua is used. `--where [<house dir>]` prints the toolset
+found by locate_toolset (house folder `cluAiToolset`, then toolset-path.txt of the installed skill, then CLUAI_HOME).
+Usage: python3 -I setup.py [--check] [--fetch-lua] [--skills-dir <dir>] [--om-home <Object Manager dir>]
+       python3 -I setup.py --where [<house dir>]
 Exit code: 0 when the skill is current and Python, Java and Lua are present, 1 otherwise.
 """
+import glob
 import os
 from pathlib import Path
 import shutil
@@ -31,6 +45,7 @@ SKILL_NAME = 'grenton-clu'
 MIN_PYTHON = (3, 10)
 PATH_FILE = 'toolset-path.txt'
 PYTHON_FILE = 'python-path.txt'
+OM_FILE = 'om-home.txt'
 _AUTO = object()  # install_skill: pick the interpreter with python_path()
 # the SKILL.md line after which the installed copy states the toolset path
 ANCHOR = 'Documentation: `<toolset>/docs/`; tools: `<toolset>/tools/`.'
@@ -41,12 +56,14 @@ def skills_dir():
     return os.path.join(os.path.expanduser('~'), '.claude', 'skills')
 
 
-def installed_text(source_text, toolset, python=None):
+def installed_text(source_text, toolset, python=None, om_home=None):
     """SKILL.md text for the installed copy: the source plus a line stating the absolute toolset path and, when
-    python is given, the full path of the Python 3.10+ interpreter to run every tool with."""
+    given, the full path of the Python 3.10+ interpreter to run every tool with and the Object Manager directory."""
     line = f'Installed copy: the toolset is at `{toolset}` (written by tools/setup.py); use that path as `<toolset>`.'
     if python:
         line += f' Python: {python}; run every tool with it.'
+    if om_home:
+        line += f' Object Manager: {om_home}; pass it as --om-home.'
     if ANCHOR in source_text:
         return source_text.replace(ANCHOR, ANCHOR + '\n' + line, 1)
     return source_text.rstrip('\n') + '\n\n' + line + '\n'
@@ -69,28 +86,78 @@ def python_path(version=None, executable=None, finder=None):
     return (finder or find_python)()
 
 
-def install_skill(target_root, check_only=False, toolset=TOOLSET, python=_AUTO):
-    """Copies the skill into target_root/grenton-clu with the toolset path and the Python 3.10+ path (python;
-    default python_path(); None writes none) written in. Returns 'installed', 'updated', 'current' (nothing to do)
+def install_skill(target_root, check_only=False, toolset=TOOLSET, python=_AUTO, om_home=None):
+    """Copies the skill into target_root/grenton-clu with the toolset path, the Python 3.10+ path (python;
+    default python_path(); None writes none) and the Object Manager directory (om_home; None writes none) written
+    in. Returns 'installed', 'updated', 'current' (nothing to do)
     or, with check_only, 'missing' / 'outdated' (nothing changed)."""
     if python is _AUTO:
         python = python_path()
     src = os.path.join(toolset, 'skills', SKILL_NAME)
     dest = os.path.join(target_root, SKILL_NAME)
-    want = installed_text(Path(src, 'SKILL.md').read_text(encoding='utf-8'), toolset, python)
+    want = installed_text(Path(src, 'SKILL.md').read_text(encoding='utf-8'), toolset, python, om_home)
     have = _read(os.path.join(dest, 'SKILL.md'))
-    path_ok = _read(os.path.join(dest, PATH_FILE)) == toolset + '\n'
-    path_ok = path_ok and (not python or _read(os.path.join(dest, PYTHON_FILE)) == python + '\n')
-    if have == want and path_ok:
+    files = {name: value for name, value in ((PATH_FILE, toolset), (PYTHON_FILE, python), (OM_FILE, om_home)) if value}
+    files_ok = all(_read(os.path.join(dest, name)) == value + '\n' for name, value in files.items())
+    if have == want and files_ok:
         return 'current'
     if check_only:
         return 'missing' if have is None else 'outdated'
     shutil.copytree(src, dest, dirs_exist_ok=True)
     Path(dest, 'SKILL.md').write_text(want, encoding='utf-8', newline='\n')
-    Path(dest, PATH_FILE).write_text(toolset + '\n', encoding='utf-8', newline='\n')
-    if python:
-        Path(dest, PYTHON_FILE).write_text(python + '\n', encoding='utf-8', newline='\n')
+    for name, value in files.items():
+        Path(dest, name).write_text(value + '\n', encoding='utf-8', newline='\n')
     return 'installed' if have is None else 'updated'
+
+
+# plugin directories below an Object Manager installation: Windows/Linux `plugins`, macOS .app bundle
+OM_PLUGIN_PATTERNS = ('plugins', os.path.join('*', 'plugins'), os.path.join('Contents', '*', 'plugins'))
+
+
+def om_search_roots(platform=None, home=None, env=None):
+    """Directories in which find_om_home looks for an Object Manager (the installation may be in one of their
+    sub-folders): Windows Program Files, the user's Desktop and Downloads; macOS /Applications and ~/Applications;
+    Linux the home folder, Desktop and Pulpit."""
+    platform = platform or sys.platform
+    home = home or os.path.expanduser('~')
+    env = os.environ if env is None else env
+    if platform == 'win32':
+        pf = [env.get(k) for k in ('ProgramFiles', 'ProgramFiles(x86)', 'ProgramW6432')]
+        return [d for d in pf if d] + [os.path.join(home, d) for d in ('Desktop', 'Downloads')]
+    if platform == 'darwin':
+        return ['/Applications', os.path.join(home, 'Applications')]
+    return [home] + [os.path.join(home, d) for d in ('Desktop', 'Pulpit')]
+
+
+def _om_jars(directory):
+    """Object Manager plugin jars directly below directory (see OM_PLUGIN_PATTERNS)."""
+    return [j for pat in OM_PLUGIN_PATTERNS
+            for j in glob.glob(os.path.join(glob.escape(directory), pat, 'com.grenton.om_*.jar'))]
+
+
+def _subdirs(directory):
+    """Visible sub-directories of directory; none when it cannot be read."""
+    try:
+        return [e.path for e in os.scandir(directory) if e.is_dir() and not e.name.startswith('.')]
+    except OSError:
+        return []
+
+
+def find_om_home(roots=None):
+    """Directory of the newest Object Manager installation found in roots (default om_search_roots()), looking in
+    each root and one or two levels below it. The result is the directory that holds plugins/ (on macOS the
+    Contents/<x> folder of the .app bundle); om_generate.find_om accepts it. None when there is none."""
+    best = None
+    for root in roots if roots is not None else om_search_roots():
+        level = [root]
+        for _ in range(3):
+            for d in level:
+                for jar in _om_jars(d):
+                    key = om_generate._version_key(jar)
+                    if best is None or key > best[0]:
+                        best = (key, os.path.dirname(os.path.dirname(jar)))
+            level = [sub for d in level for sub in _subdirs(d)]
+    return best[1] if best else None
 
 
 def java_hint():
@@ -125,13 +192,13 @@ def check_java(om_home=None):
 
 
 def check_lua():
-    """(ok, text): luac and lua 5.3 (5.4 on macOS) found by luatools."""
+    """(ok, text): luac and lua 5.3 (5.4 on macOS) found by luatools; the hint offers --fetch-lua."""
     luac, lua = luatools.find('luac'), luatools.find('lua')
     if luac and lua:
         if luatools.version(lua, luatools.run_env()) == '5.4':
             return True, f'luac={luac} lua={lua} (Lua 5.4; the controllers run 5.3, oml_lint blocks 5.4-only syntax)'
         return True, f'luac={luac} lua={lua}'
-    return False, 'Lua not found. ' + luatools.hint()
+    return False, 'Lua not found. ' + luatools.hint() + ' (setup.py --fetch-lua does it)'
 
 
 # where a newer Python lives when python3 on PATH is older (macOS ships 3.9): Homebrew and python.org installs
@@ -177,10 +244,17 @@ def check_python(version=None, finder=find_python):
     return False, f'Python {have} is too old, need {need}+: install it from python.org (or Homebrew on macOS)'
 
 
-def run(root, check_only, om_home=None):
-    """Installs (unless check_only) and checks; returns (lines, missing_count)."""
-    skill = install_skill(root, check_only)
-    lines = [f'skill: {skill} ({os.path.join(root, SKILL_NAME)})']
+def run(root, check_only, om_home=None, fetch_lua=False):
+    """Installs (unless check_only) and checks; returns (lines, missing_count). Without om_home the Object Manager
+    is searched (find_om_home); fetch_lua downloads Lua into the toolset first (not in check mode)."""
+    lines = []
+    if fetch_lua and not check_only:
+        lines.append(_fetch_lua())
+    if not om_home:
+        om_home = find_om_home()
+        lines.append(f'object manager: {om_home or "not found (pass --om-home <dir>)"}')
+    skill = install_skill(root, check_only, om_home=om_home)
+    lines.append(f'skill: {skill} ({os.path.join(root, SKILL_NAME)})')
     missing = skill in ('missing', 'outdated')
     for name, (ok, text) in (('python', check_python()), ('java', check_java(om_home)), ('lua', check_lua())):
         lines.append(f'{name}: {"ok" if ok else "MISSING"} {text}')
@@ -188,6 +262,35 @@ def run(root, check_only, om_home=None):
     if sys.platform == 'darwin':
         lines.append(f'brew: {luatools.find_brew() or "not found"}')
     return lines, int(missing)
+
+
+def _is_toolset(path):
+    """True when path looks like a toolset clone (it has tools/setup.py)."""
+    return bool(path) and os.path.isfile(os.path.join(path, 'tools', 'setup.py'))
+
+
+def locate_toolset(house, skill_dir=None, env=None):
+    """Toolset directory in the order the skill uses: <house>/cluAiToolset, the path in toolset-path.txt of the
+    installed skill (skill_dir; default the installed skill directory), then the CLUAI_HOME environment variable.
+    None when none of them holds a toolset."""
+    env = os.environ if env is None else env
+    skill_dir = skill_dir or os.path.join(skills_dir(), SKILL_NAME)
+    recorded = (_read(os.path.join(skill_dir, PATH_FILE)) or '').strip()
+    for cand in (os.path.join(house, 'cluAiToolset'), recorded, env.get('CLUAI_HOME')):
+        if _is_toolset(cand):
+            return cand
+    return None
+
+
+def _fetch_lua():
+    """Downloads Lua into <toolset>/.local/lua unless luatools already finds one; returns the report line."""
+    if luatools.find('luac') and luatools.find('lua'):
+        return 'fetch-lua: not needed, Lua is already found'
+    try:
+        luatools.fetch()
+    except (RuntimeError, subprocess.CalledProcessError, OSError) as e:
+        return f'fetch-lua: failed: {e}'
+    return f'fetch-lua: downloaded into {luatools.LOCAL_LUA}'
 
 
 def main(argv):
@@ -198,6 +301,18 @@ def main(argv):
     check_only = '--check' in args
     if check_only:
         args.remove('--check')
+    if '--where' in args:
+        i = args.index('--where')
+        house = args[i + 1] if i + 1 < len(args) and not args[i + 1].startswith('--') else os.getcwd()
+        skill_dir = None
+        if '--skills-dir' in args and args.index('--skills-dir') + 1 < len(args):
+            skill_dir = os.path.join(args[args.index('--skills-dir') + 1], SKILL_NAME)
+        found = locate_toolset(house, skill_dir)
+        print(found or 'toolset not found')
+        return 0 if found else 1
+    fetch_lua = '--fetch-lua' in args
+    if fetch_lua:
+        args.remove('--fetch-lua')
     root = skills_dir()
     if '--skills-dir' in args:
         i = args.index('--skills-dir')
@@ -211,7 +326,7 @@ def main(argv):
     if args:
         print(__doc__)
         return 2
-    lines, missing = run(root, check_only, om_home)
+    lines, missing = run(root, check_only, om_home, fetch_lua)
     print('\n'.join(lines))
     print(f'setup: {"all in place" if not missing else "something is missing or outdated"}')
     return 1 if missing else 0

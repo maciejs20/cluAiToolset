@@ -106,6 +106,11 @@ class FindTest(unittest.TestCase):
         fake_bin(self.bin, 'luac5.3', 'Lua 5.3.6')
         self.assertEqual(luatools.find('luac'), want)
 
+    def test_system_wide_lua_is_found_when_local_lua_is_absent(self):
+        self.assertFalse(os.path.exists(luatools.LOCAL_LUA))
+        want = fake_bin(self.bin, 'lua5.3', 'Lua 5.3.6')
+        self.assertEqual(luatools.find('lua'), want)
+
     def test_local_lua_finds_the_unpacked_debian_layout(self):
         local = os.path.join(self.tmp, 'cache', 'usr', 'bin')
         os.makedirs(local)

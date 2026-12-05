@@ -105,6 +105,129 @@ class InstallPythonTest(InstallBase):
         self.assertIsNone(toolset_setup.python_path((3, 9), '/usr/bin/python3', finder=lambda: None))
 
 
+class OmInstallBase(unittest.TestCase):
+    """Temporary directory tree helper for the Object Manager search; has no tests of its own."""
+
+    def make_om(self, *parts, version='1.14.0.262500'):
+        """Creates <tmp>/<parts>/plugins/com.grenton.om_<version>.jar; returns the directory above plugins."""
+        d = os.path.join(self.tmp, *parts)
+        os.makedirs(os.path.join(d, 'plugins'), exist_ok=True)
+        Path(d, 'plugins', f'com.grenton.om_{version}.jar').write_bytes(b'')
+        return d
+
+    def setUp(self):
+        self.tmp = fixture.tempdir(self)
+
+
+class FindOmHomeTest(OmInstallBase):
+    def test_finds_installation_one_level_below_a_root(self):
+        om = self.make_om('Program Files', 'Object Manager')
+        self.assertEqual(toolset_setup.find_om_home([os.path.join(self.tmp, 'Program Files')]), om)
+
+    def test_finds_installation_two_levels_below_a_root(self):
+        om = self.make_om('home', 'Desktop', 'OM-1.14.0')
+        self.assertEqual(toolset_setup.find_om_home([os.path.join(self.tmp, 'home')]), om)
+
+    def test_does_not_look_three_levels_below(self):
+        self.make_om('home', 'a', 'b', 'c', 'd')
+        self.assertIsNone(toolset_setup.find_om_home([os.path.join(self.tmp, 'home')]))
+
+    def test_newest_version_wins_across_roots(self):
+        self.make_om('r1', 'old', version='1.13.1.262202')
+        new = self.make_om('r2', 'new', version='1.14.0.262500')
+        self.assertEqual(toolset_setup.find_om_home([os.path.join(self.tmp, 'r1'), os.path.join(self.tmp, 'r2')]), new)
+
+    def test_macos_app_bundle_is_found(self):
+        d = self.make_om('Applications', 'Object Manager.app', 'Contents', 'Eclipse')
+        self.assertEqual(toolset_setup.find_om_home([os.path.join(self.tmp, 'Applications')]), d)
+
+    def test_missing_root_and_empty_tree_give_none(self):
+        os.makedirs(os.path.join(self.tmp, 'empty', 'x'))
+        self.assertIsNone(toolset_setup.find_om_home([os.path.join(self.tmp, 'nope'), os.path.join(self.tmp, 'empty')]))
+
+    def test_found_directory_is_accepted_by_find_om(self):
+        om = self.make_om('home', 'OM')
+        os.makedirs(os.path.join(om, 'configuration'))
+        found = toolset_setup.find_om_home([os.path.join(self.tmp, 'home')])
+        self.assertEqual(toolset_setup.om_generate.find_om(found)[0], os.path.join(om, 'plugins'))
+
+
+class SearchRootsTest(unittest.TestCase):
+    def test_windows_roots(self):
+        env = {'ProgramFiles': 'C:\\PF', 'ProgramFiles(x86)': 'C:\\PF86'}
+        roots = toolset_setup.om_search_roots('win32', 'H', env)
+        self.assertEqual(roots, ['C:\\PF', 'C:\\PF86', os.path.join('H', 'Desktop'), os.path.join('H', 'Downloads')])
+
+    def test_macos_roots(self):
+        self.assertEqual(toolset_setup.om_search_roots('darwin', '/Users/u'),
+                         ['/Applications', '/Users/u/Applications'])
+
+    def test_linux_roots(self):
+        self.assertEqual(toolset_setup.om_search_roots('linux', '/home/u'),
+                         ['/home/u', '/home/u/Desktop', '/home/u/Pulpit'])
+
+
+class InstallOmHomeTest(InstallBase):
+    """The found Object Manager directory is written into the Installed copy line and om-home.txt."""
+
+    def test_om_home_is_written_in_line_and_file(self):
+        toolset_setup.install_skill(self.root, False, self.toolset, None, '/opt/OM')
+        text = Path(self.dest, 'SKILL.md').read_text(encoding='utf-8')
+        self.assertIn('Object Manager: /opt/OM; pass it as --om-home.', text)
+        self.assertEqual(Path(self.dest, 'om-home.txt').read_text(encoding='utf-8'), '/opt/OM\n')
+
+    def test_other_om_home_updates_and_same_is_current(self):
+        args = (self.root, False, self.toolset, None)
+        toolset_setup.install_skill(*args, '/opt/OM')
+        self.assertEqual(toolset_setup.install_skill(*args, '/opt/OM'), 'current')
+        self.assertEqual(toolset_setup.install_skill(*args, '/opt/OM2'), 'updated')
+
+    def test_without_om_home_no_file(self):
+        self.install()
+        self.assertFalse(Path(self.dest, 'om-home.txt').exists())
+
+
+class LocateToolsetTest(OmInstallBase):
+    """locate_toolset: ./cluAiToolset of the house folder, then toolset-path.txt, then CLUAI_HOME."""
+
+    def toolset(self, *parts):
+        d = os.path.join(self.tmp, *parts)
+        os.makedirs(os.path.join(d, 'tools'))
+        Path(d, 'tools', 'setup.py').write_text('', encoding='utf-8')
+        return d
+
+    def skill_dir(self, toolset):
+        d = os.path.join(self.tmp, 'skill')
+        os.makedirs(d)
+        Path(d, 'toolset-path.txt').write_text(toolset + '\n', encoding='utf-8')
+        return d
+
+    def test_house_folder_clone_wins(self):
+        house = self.toolset('house', 'cluAiToolset')
+        other = self.toolset('other')
+        got = toolset_setup.locate_toolset(os.path.join(self.tmp, 'house'), self.skill_dir(other),
+                                           {'CLUAI_HOME': other})
+        self.assertEqual(got, house)
+
+    def test_toolset_path_file_is_next(self):
+        other = self.toolset('other')
+        os.makedirs(os.path.join(self.tmp, 'house'))
+        got = toolset_setup.locate_toolset(os.path.join(self.tmp, 'house'), self.skill_dir(other), {})
+        self.assertEqual(got, other)
+
+    def test_cluai_home_is_the_fallback(self):
+        other = self.toolset('shared')
+        os.makedirs(os.path.join(self.tmp, 'house'))
+        got = toolset_setup.locate_toolset(os.path.join(self.tmp, 'house'), os.path.join(self.tmp, 'noskill'),
+                                          {'CLUAI_HOME': other})
+        self.assertEqual(got, other)
+
+    def test_stale_toolset_path_file_falls_through_and_nothing_gives_none(self):
+        os.makedirs(os.path.join(self.tmp, 'house'))
+        stale = self.skill_dir(os.path.join(self.tmp, 'gone'))
+        self.assertIsNone(toolset_setup.locate_toolset(os.path.join(self.tmp, 'house'), stale, {}))
+
+
 class DefaultDirTest(unittest.TestCase):
     def test_skills_dir_is_under_the_home_of_the_user(self):
         home = fixture.tempdir(self)
@@ -173,6 +296,9 @@ class ChecksTest(unittest.TestCase):
 class MainTest(unittest.TestCase):
     def setUp(self):
         self.root = os.path.join(fixture.tempdir(self), 'skills')
+        patcher = mock.patch.object(toolset_setup, 'find_om_home', return_value='/found/om')
+        self.find_om = patcher.start()
+        self.addCleanup(patcher.stop)
         for name in ('check_python', 'check_java', 'check_lua'):
             patcher = mock.patch.object(toolset_setup, name, return_value=(True, 'fine'))
             patcher.start()
@@ -208,6 +334,60 @@ class MainTest(unittest.TestCase):
         with mock.patch.object(toolset_setup, 'check_java', return_value=(True, 'fine')) as cj:
             self.main('--check', '--om-home', '/om')
         cj.assert_called_once_with('/om')
+
+    def test_om_home_is_searched_when_not_given_and_reaches_the_java_check(self):
+        with mock.patch.object(toolset_setup, 'check_java', return_value=(True, 'fine')) as cj:
+            code, text = self.main('--check')
+        cj.assert_called_once_with('/found/om')
+        self.assertIn('object manager: /found/om', text)
+
+    def test_given_om_home_skips_the_search(self):
+        self.main('--check', '--om-home', '/om')
+        self.find_om.assert_not_called()
+
+    def test_object_manager_not_found_is_reported_once(self):
+        self.find_om.return_value = None
+        text = self.main('--check')[1]
+        self.assertIn('object manager: not found (pass --om-home <dir>)', text)
+
+    def test_fetch_lua_downloads_and_reports(self):
+        with mock.patch.object(toolset_setup.luatools, 'find', return_value=None), \
+                mock.patch.object(toolset_setup.luatools, 'fetch') as fetch:
+            text = self.main('--fetch-lua')[1]
+        fetch.assert_called_once_with()
+        self.assertIn('fetch-lua: downloaded into', text)
+
+    def test_fetch_lua_failure_is_reported(self):
+        with mock.patch.object(toolset_setup.luatools, 'find', return_value=None), \
+                mock.patch.object(toolset_setup.luatools, 'fetch', side_effect=RuntimeError('offline')):
+            self.assertIn('fetch-lua: failed: offline', self.main('--fetch-lua')[1])
+
+    def test_fetch_lua_not_needed_when_lua_exists(self):
+        with mock.patch.object(toolset_setup.luatools, 'find', return_value='/x/lua'), \
+                mock.patch.object(toolset_setup.luatools, 'fetch') as fetch:
+            text = self.main('--fetch-lua')[1]
+        fetch.assert_not_called()
+        self.assertIn('fetch-lua: not needed', text)
+
+    def test_fetch_lua_in_check_mode_downloads_nothing(self):
+        with mock.patch.object(toolset_setup.luatools, 'fetch') as fetch:
+            self.main('--check', '--fetch-lua')
+        fetch.assert_not_called()
+
+    def test_where_prints_the_toolset_found_from_the_house_folder(self):
+        house = fixture.tempdir(self)
+        clone = os.path.join(house, 'cluAiToolset', 'tools')
+        os.makedirs(clone)
+        Path(clone, 'setup.py').write_text('', encoding='utf-8')
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = toolset_setup.main(['setup.py', '--where', house, '--skills-dir', self.root])
+        self.assertEqual((code, buf.getvalue().strip()), (0, os.path.join(house, 'cluAiToolset')))
+
+    def test_where_without_toolset_returns_1(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = toolset_setup.main(['setup.py', '--where', fixture.tempdir(self), '--skills-dir', self.root])
+        self.assertEqual(code, 1)
 
     def test_unknown_argument_returns_2(self):
         with contextlib.redirect_stdout(io.StringIO()):
