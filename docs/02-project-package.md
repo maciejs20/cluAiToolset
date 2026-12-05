@@ -204,6 +204,18 @@ user feature of that controller (`omplib.persistence_supported`, [01-platform.md
 the tool prints the decimal form (confirmed on device). The lines go into the hand-over, so the operator can tell that
 OM has the right project open (`07-workflow.md`, step 8).
 
+## Modules and references
+
+`python3 -I tools/omp.py modules <dir|package> [<controller>]` prints one `module:` line per `<module>` entry of the
+model (serial = `moduleID`, class, firmware = `moduleTypeFirmware`.`moduleVersion`, `active`, IO counts by type) and
+one indented line per IO object that holds it. One `moduleID` can appear as two entries with different classes; each
+is printed. Objects without a module (virtual objects) are not listed (confirmed in snapshot).
+
+`python3 -I tools/omp.py refs <dir|package> <object>` prints every place that uses the object as a whole OML name
+(`O1` does not match `O10`): script lines, the object's own event commands, event commands of other objects and
+embedded feature values such as a thermostat `Source`; exit 1 when the object does not exist. Run it before
+changing, renaming or disconnecting an object (from OM code, design decision).
+
 ## Comparing packages
 
 `python3 -I tools/omp.py diff <old> <new>` (packages or unpacked directories) lists removed, added and changed items:

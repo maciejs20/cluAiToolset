@@ -19,6 +19,17 @@ Commands (paths are files or directories; a directory is an unpacked project):
                                           <purpose>', sorted by controller, then name, then 'scripts: <n>';
                                           purpose = first comment line of the script file that is not its name
                                           (leading '--' and a 'Word:' prefix removed, at most 100 characters)
+  modules <dir|file.omp> [<controller>]   per controller and module (sorted by serial): 'module: <controller>
+                                          serial=<moduleID> class=<moduleClass> fw=<firmware>.<version>
+                                          active=<true|false> io=<TYPE:count ...>', then one indented line per IO
+                                          object '  <name> (<nameOnCLU>, <type>)'; 'modules: <n>'; objects without
+                                          a module (virtual objects) are not listed; two entries with one
+                                          moduleID are printed separately
+  refs <dir|file.omp> <object>            every use of an object (whole OML name), one line each: 'script:
+                                          <controller>/<script>.lua:<line>: <text>', 'event: <object>.<event>:
+                                          <commands>' (its own events), 'event-call: <owner>.<event>: <command>'
+                                          (commands of other objects), 'property: <owner>.<property>=<value>';
+                                          then 'refs: <n>'; exit 1 when the object does not exist
   thermostats <dir|file.omp>              thermostat settings and decoded weekly schedules (tools/thermostat.py)
   build <manifest.json> (--om-home DIR | --no-transpile) [--keep-work DIR]
                                           --keep-work keeps the work directory and, with --om-home, the generated
@@ -28,6 +39,7 @@ Commands (paths are files or directories; a directory is an unpacked project):
                                           (last line "build: DRAFT <file>" instead of "build: OK <file>")
 Usage: python3 -I omp.py <command> ...
 """
+import collections
 import json
 import os
 import re
@@ -151,6 +163,70 @@ def cmd_scripts(args):
         sig = ', '.join(f'{pn} {pt}' for pn, pt in ps)
         print(f'script: {c} {n}({sig}) {purpose}'.rstrip())
     print(f'scripts: {len(rows)}')
+    return 0
+
+
+def cmd_modules(args):
+    """Prints the modules of a project or package per controller (optionally only controller args[1]): a 'module:'
+    line per module entry with its IO counts, one indented line per IO object, then 'modules: <n>'."""
+    if len(args) not in (1, 2):
+        raise omplib.OmpError('usage: omp.py modules <dir|file.omp> [<controller>]')
+    d, tmp = load_project(args[0])
+    try:
+        mods = omplib.modules(omplib.read_model(d))
+    finally:
+        if tmp:
+            shutil.rmtree(tmp)
+    if len(args) == 2 and args[1] not in mods:
+        raise omplib.OmpError(f'no modules for controller {args[1]}; with modules: {sorted(mods)}')
+    n = 0
+    for c in sorted(mods):
+        if len(args) == 2 and c != args[1]:
+            continue
+        for m in mods[c]:
+            counts = collections.Counter(io[2] for io in m['ios'])
+            io = ' '.join(f'{t}:{k}' for t, k in sorted(counts.items()))
+            print(f"module: {c} serial={m['serial']} class={m['class']} fw={m['fw']} active={m['active']} io={io}")
+            for name, on_clu, ty in m['ios']:
+                print(f'  {name} ({on_clu}, {ty})')
+            n += 1
+    print(f'modules: {n}')
+    return 0
+
+
+def script_refs(project_dir, text, name):
+    """['script: <controller>/<script>.lua:<line>: <stripped line>', ...] for every script line of the project that
+    contains name as a whole OML name (O1 does not match O10), sorted by controller, file, line."""
+    pat = re.compile(r'(?<![\w])' + re.escape(name) + r'(?![\w])')
+    out = []
+    for c in sorted(x['name'] for x in omplib.controllers(text)):
+        folder = Path(project_dir, 'scripts', c)
+        for f in sorted(folder.glob('*.lua')) if folder.is_dir() else []:
+            lines = f.read_text(encoding='utf-8', errors='replace').splitlines()
+            out.extend(f'script: {c}/{f.name}:{i}: {s.strip()}' for i, s in enumerate(lines, 1) if pat.search(s))
+    return out
+
+
+def cmd_refs(args):
+    """Prints every use of an object (scripts, its own events, event commands of other objects, property values) and
+    'refs: <n>'; returns 1 when the object does not exist."""
+    if len(args) != 2:
+        raise omplib.OmpError('usage: omp.py refs <dir|file.omp> <object name>')
+    d, tmp = load_project(args[0])
+    try:
+        text = omplib.read_model(d)
+        if not omplib.object_exists(text, args[1]):
+            print(f'ERROR object {args[1]} not found')
+            return 1
+        lines = script_refs(d, text, args[1])
+        own, calls, props = omplib.object_mentions(text, args[1])
+    finally:
+        if tmp:
+            shutil.rmtree(tmp)
+    lines += [f"event: {k}: {'; '.join(cmds)}" for k, cmds in own]
+    lines += [f'event-call: {k}: {c}' for k, c in calls]
+    lines += [f'property: {k}={v}' for k, v in props]
+    print('\n'.join(lines + [f'refs: {len(lines)}']))
     return 0
 
 
@@ -597,6 +673,8 @@ COMMANDS = {
     'controllers': cmd_controllers,
     'features': cmd_features,
     'scripts': cmd_scripts,
+    'modules': cmd_modules,
+    'refs': cmd_refs,
     'thermostats': cmd_thermostats,
 }
 

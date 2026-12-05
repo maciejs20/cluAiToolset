@@ -76,6 +76,12 @@ syntax is in each tool's docstring):
 - `omp.py summary <dir|file.omp>`: JSON of controllers, scripts, features, objects, properties.
 - `omp.py scripts <dir|file.omp>`: `script: <controller> <name>(<param> <TYPE>, ...) <purpose>` per script, sorted,
   then `scripts: <n>`; the purpose is the first comment line of the script file that is not its name.
+- `omp.py modules <dir|file.omp> [<controller>]`: `module: <controller> serial=<moduleID> class=<moduleClass>
+  fw=<type>.<version> active=<true|false> io=<TYPE:count ...>` per module entry, then one `  <name> (<nameOnCLU>,
+  <type>)` line per IO object, then `modules: <n>`; virtual objects are not listed.
+- `omp.py refs <dir|file.omp> <object>`: every use of an object as a whole OML name: `script: <controller>/<script>.lua:
+  <line>: <text>`, `event: <object>.<event>: <commands>`, `event-call: <owner>.<event>: <command>`, `property:
+  <owner>.<property>=<value>`, then `refs: <n>`; exit 1 when the object does not exist.
 - `omp.py features <dir|file.omp>`: `feature: <controller> <name> type=<T> default=<v> persist=yes|no` per user
   feature, then `features: <n>`; here `persist` is the feature's own setting.
 - `omp.py controllers <dir|file.omp>`: `controller: <name> serial=<n> ip=<a> persist=yes|no` per controller;
@@ -137,6 +143,9 @@ bump `PROJECT_VERSION` in the `onInit` scripts, `oml_lint.py`, `omp.py build`, `
 - List controllers: `omp.py controllers <package>`.
 - List scripts: `omp.py scripts <package>` (no unpacking or `head` on the script files).
 - List user features: `omp.py features <package>`.
+- List modules of a controller: `omp.py modules <package> <controller>` (no grep or own parser of `system.xml`).
+- Find every use of an object (before changing or disconnecting it): `omp.py refs <package> <object>`; it covers
+  scripts, the object's own events, event commands of other objects and property values.
 - Read a log: ask the user for it or, with consent, `clu_log.py`; `09-diagnostics.md` "Logs".
 
 Where to read (one section by heading):

@@ -1078,3 +1078,116 @@ def set_event_commands(project_dir, obj, event, commands):
     write_model(project_dir, text, edits)
     if event_commands(read_model(project_dir), _object_heads(read_model(project_dir), obj)[0], event) != commands:
         raise OmpError(f'{obj}.{event}: commands not as requested after the edit')
+
+
+# ---------------------------------------------------------------- modules and references
+
+_MODULE_TAG_RE = re.compile(r'<module(?: class="[^"]*")? (id|reference)="(\d+)"(/?)>')
+_TAG_RE = re.compile(r'<(/?)([A-Za-z_][\w.-]*)\b[^>]*?(/?)>')
+
+
+def _module_parents(text):
+    """[(module tag match, parent start offset, parent tag)] for every <module id|reference> element, the parent
+    being the element that directly holds it (one pass over the tags with a stack)."""
+    out = []
+    stack = []
+    for m in _TAG_RE.finditer(text):
+        closing, tag, selfclose = m.group(1), m.group(2), m.group(3)
+        if closing:
+            if stack:
+                stack.pop()
+            continue
+        if tag == 'module':
+            mm = _MODULE_TAG_RE.match(text, m.start())
+            if mm and stack:
+                out.append((mm, stack[-1][0], stack[-1][1]))
+        if not selfclose:
+            stack.append((m.start(), tag))
+    return out
+
+
+def _module_entry(text, start):
+    """Module fields of the full <module id> element at offset start: serial, class, fw, active (text values)."""
+    body = text[start:element_span(text, start, 'module')]
+
+    def field(tag):
+        m = re.search(r'<' + tag + r'>([^<]*)</' + tag + '>', body)
+        return m.group(1).strip() if m else ''
+    return {'serial': field('moduleID'), 'class': field('moduleClass'), 'active': field('active'),
+            'fw': field('moduleTypeFirmware') + '.' + field('moduleVersion'), 'ios': [], 'clu_ref': None}
+
+
+def _strip_spans(body, tags):
+    """body without the full elements <clu id=..> and <module id=..> nested in it."""
+    for tag in tags:
+        while True:
+            m = re.search(r'<' + tag + r' id="\d+">', body)
+            if m is None:
+                break
+            body = body[:m.start()] + body[element_span(body, m.start(), tag):]
+    return body
+
+
+def _io_of_parent(text, start, tag):
+    """(name, nameOnCLU, type, clu id) of the IO object element at start, or None when it has no own name,
+    nameOnCLU and simple <type> (then it is not an IO object)."""
+    body = text[start:element_span(text, start, tag)]
+    clu = re.search(r'<clu (?:id|reference)="(\d+)"', body)
+    own = _strip_spans(body, ('clu', 'module'))
+    n = re.search(r'<name>(\w+)</name>', own)
+    c = re.search(r'<nameOnCLU>(\w+)</nameOnCLU>', own)
+    ty = re.search(r'<type>(\w+)</type>', own)
+    if not (n and c and ty):
+        return None
+    return n.group(1), c.group(1), ty.group(1), clu.group(1) if clu else None
+
+
+def modules(text):
+    """{controller name: [module dict, ...]}: every full <module> definition with serial (moduleID), class, fw
+    ('<moduleTypeFirmware>.<moduleVersion>'), active and ios = [(name, nameOnCLU, type), ...] of the IO objects that
+    hold it (document order). Entries are kept separate even when two share a moduleID. Sorted by serial, class."""
+    parents = _module_parents(text)
+    ids = {}
+    for mm, pstart, ptag in parents:
+        if mm.group(1) == 'id':
+            ids[mm.group(2)] = _module_entry(text, mm.start())
+    clu_name = {}
+    for c in controllers(text):
+        clu_name[re.match(r'<clu id="(\d+)"', text[c['start']:]).group(1)] = c['name']
+    owner = {}
+    for mm, pstart, ptag in parents:
+        entry = ids.get(mm.group(2))
+        io = _io_of_parent(text, pstart, ptag) if entry is not None else None
+        if io is None:
+            continue
+        entry['ios'].append(io[:3])
+        owner.setdefault(mm.group(2), clu_name.get(io[3]))
+    out = {}
+    for mid, entry in ids.items():
+        ctrl = owner.get(mid)
+        if ctrl:
+            out.setdefault(ctrl, []).append(entry)
+    for lst in out.values():
+        lst.sort(key=lambda e: (e['serial'], e['class']))
+    return out
+
+
+def object_mentions(text, name):
+    """Event and property places that mention object name as a whole OML name: (own, calls, props) where own is
+    [(event key 'object.Event', [commands])] of the object's own events, calls [(event key, command)] of other
+    objects' event commands and props [(key 'owner.Property', value)] of embedded feature initial values."""
+    pat = re.compile(r'(?<![\w])' + re.escape(name) + r'(?![\w])')
+    own, calls = [], []
+    for key, cmds in sorted(_all_event_commands(text).items()):
+        if key.split('.', 1)[0] == name:
+            own.append((key, cmds))
+        else:
+            calls.extend((key, c) for c in cmds if pat.search(c))
+    props = [(k, v) for k, v in sorted(_property_values(text).items()) if pat.search(v)]
+    return own, calls, props
+
+
+def object_exists(text, name):
+    """True when name is a tree object name or an object or controller definition name of the model."""
+    tree = re.findall(r'<TreeObject id="\d+">\s*<name>(\w+)</name>', text)
+    return name in tree or bool(_object_heads(text, name))

@@ -2,6 +2,21 @@
 
 All notable changes of cluAiToolset. Format: Keep a Changelog; versions: SemVer.
 
+## [0.4.19] - 2026-12-05
+
+### Added
+
+- `omp.py modules <dir|file.omp> [<controller>]`: per controller and module (sorted by serial) one line with serial,
+  class, firmware, active flag and IO counts by type, then one line per IO object, then `modules: <n>`. Two entries
+  with the same module serial are printed separately; virtual objects are not listed.
+- `omp.py refs <dir|file.omp> <object>`: every use of an object (script lines, its own event commands, event commands
+  of other objects, property values such as a thermostat source), matched as a whole OML name, then `refs: <n>`; exit
+  1 when the object does not exist. A session no longer greps scripts, summary and `system.xml` by hand.
+
+### Documentation
+
+- `SKILL.md` quick reference and recipes and `docs/02-project-package.md` describe both commands.
+
 ## [0.4.18] - 2026-12-05
 
 ### Fixed
