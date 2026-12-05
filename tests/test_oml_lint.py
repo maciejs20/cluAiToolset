@@ -39,6 +39,8 @@ class LintRulesTest(unittest.TestCase):
         self.assertRule('while true do', 'while n < 3 do', 'own endless loop')
         self.assertRule('if OBJECT.equal(a, b) then', 'if a == b then', 'OBJECT.equal is broken')
         self.assertRule('lua_timer_start(1)', 'CLU1->timer1->Start()', 'internal timer')
+        self.assertRule('local n <const> = 3', 'local n = 3', 'is Lua 5.4')
+        self.assertRule('local a, f <close> = 1, g()', 'local ok = a < b and c > d', 'is Lua 5.4')
 
     def test_object_new_is_warning(self):
         self.assertRule('local x = OBJECT:new(4, "X")', 'local x = rawget(_G, "X")', 'OBJECT:new creates', 'WARN')

@@ -37,7 +37,8 @@ Test the generated Lua, not the source: it is what the controller runs, and the 
    lines, the user features after the call.
 4. Cover: every branch; limits below, at and above each threshold; `nil`, `"error"`, out-of-range and NaN inputs;
    the second call in a row (idempotence) and the state after a reset; missing objects (`get` returning `nil`).
-5. Run with `lua tests/...` (Lua 5.3; `python3 -I tools/luatools.py` prints the binary). The example is
+5. Run with `lua tests/...` (Lua 5.3; on macOS Lua 5.4, see `07-workflow.md`, results can differ in number
+   handling, unconfirmed; `python3 -I tools/luatools.py` prints the binary). The example is
    `tests/lua/test_harness_example.lua` with the fixture `tests/fixtures/generated/switchLamp.lua`.
 
 Names of technical objects in generated code are the project's (for example `THE0001`, `PRE0001`); read them from

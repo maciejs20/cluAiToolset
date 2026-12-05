@@ -42,7 +42,20 @@ class FindTest(unittest.TestCase):
 
     def test_rejects_other_lua_version(self):
         fake_bin(self.bin, 'luac', 'Lua 5.4.6  Copyright')
-        self.assertIsNone(luatools.find('luac'))
+        with mock.patch.object(sys, 'platform', 'linux'):
+            self.assertIsNone(luatools.find('luac'))
+
+    def test_macos_takes_lua_54_when_there_is_no_53(self):
+        p = fake_bin(self.bin, 'luac', 'Lua 5.4.7  Copyright')
+        with mock.patch.object(sys, 'platform', 'darwin'), mock.patch.object(luatools, 'BREW_BIN_DIRS', ()):
+            self.assertEqual(luatools.find('luac'), p)
+        self.assertEqual(luatools.version(p), '5.4')
+
+    def test_macos_prefers_53_over_54(self):
+        fake_bin(self.bin, 'lua', 'Lua 5.4.7  Copyright')
+        p = fake_bin(self.keg, 'lua5.3', 'Lua 5.3.6  Copyright')
+        with mock.patch.object(sys, 'platform', 'darwin'), mock.patch.object(luatools, 'BREW_BIN_DIRS', ()):
+            self.assertEqual(luatools.find('lua'), p)
 
     def test_finds_in_keg_only_directory(self):
         p = fake_bin(self.keg, 'luac5.3', 'Lua 5.3.6  Copyright')
@@ -105,7 +118,7 @@ class HintTest(unittest.TestCase):
 
     def test_macos_hint_names_brew_formula(self):
         with mock.patch.object(sys, 'platform', 'darwin'):
-            self.assertIn('brew install lua@5.3', luatools.hint())
+            self.assertIn('brew install lua ', luatools.hint())
 
     def test_brew_outside_path_is_found_and_named_in_hint(self):
         tmp = fixture.tempdir(self)

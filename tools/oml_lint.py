@@ -39,6 +39,8 @@ FORBIDDEN = [
     (re.compile(r'\bOBJECT\.equal\b'), 'OBJECT.equal is broken (always true); compare technical objects with =='),
     (re.compile(r'\blua_timer_'), 'internal timer functions are not an API; use Timer objects'),
     (re.compile(r'\b_fresk\b'), '_fresk is an internal global of the thermostat mechanism'),
+    (re.compile(r'\blocal\b[^=]*<\s*(?:const|close)\s*>'),
+     'local attribute <const>/<close> is Lua 5.4; the controllers run Lua 5.3'),
 ]
 # raw forms of the generated code (docs/03-oml-generator.md, rule 12): group 1 names the form
 RAW_CALL_RE = re.compile(r'[\w\])]\s*[:.]\s*(get|set|execute|add_event)\b')

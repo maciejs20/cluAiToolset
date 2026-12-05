@@ -1,10 +1,15 @@
-"""luatools: finds Lua 5.3 binaries (lua, luac) on Linux, macOS and Windows.
+"""luatools: finds Lua 5.3 binaries (lua, luac) on Linux, macOS and Windows; on macOS Lua 5.4 from Homebrew when
+there is no 5.3 (Homebrew no longer has lua@5.3, found on the first macOS run, op. 2026-12-05).
 
 Search order for each tool: environment variable (CLUAI_LUAC / CLUAI_LUA, full path), then the names
 luac5.3 / luac53 / luac (lua5.3 / lua53 / lua) on PATH and in the Homebrew keg-only directories of lua@5.3,
 accepted only when `-v` reports Lua 5.3. On Linux with apt-get, `fetch_debian()` can unpack the distribution
 packages into a cache directory without root.
-Install hints (see hint()): macOS `brew install lua@5.3`; Windows LuaBinaries 5.3 (luac53.exe, lua53.exe) on PATH;
+On macOS without a 5.3, lua5.4 / lua54 / lua (and luac) on PATH and in the Homebrew bin directories are taken when
+`-v` reports Lua 5.4; version() tells which one was found. 5.4 accepts every 5.3 script; the 5.4-only local
+attributes `<const>` and `<close>` are blocked by oml_lint.
+Install hints (see hint()): macOS `brew install lua` (Lua 5.4; Homebrew is required on macOS); Windows
+LuaBinaries 5.3 (luac53.exe, lua53.exe) on PATH;
 Linux `apt install lua5.3` or `python3 -I tools/luatools.py --fetch`.
 Usage: python3 -I luatools.py [--fetch]   prints LUAC=<path> and LUA=<path> or a hint.
 """
@@ -20,16 +25,28 @@ ENV = {'luac': 'CLUAI_LUAC', 'lua': 'CLUAI_LUA'}
 KEG_DIRS = ('/opt/homebrew/opt/lua@5.3/bin', '/usr/local/opt/lua@5.3/bin')
 # Homebrew's own binary: a GUI-started shell often lacks these directories in PATH (Apple silicon and Intel prefixes)
 BREW_PATHS = ('/opt/homebrew/bin/brew', '/usr/local/bin/brew')
+NAMES_54 = {'luac': ('luac5.4', 'luac54', 'luac'), 'lua': ('lua5.4', 'lua54', 'lua')}
+# where Homebrew links its formulas (Apple silicon and Intel prefixes), searched also when PATH lacks them
+BREW_BIN_DIRS = ('/opt/homebrew/bin', '/usr/local/bin')
 CACHE = os.path.join(os.path.expanduser('~'), '.cache', 'cluAiToolset', 'lua53')
+
+
+def version(path, env=None):
+    """'5.3' or '5.4' as the binary at path reports for -v; None for another version or when it does not run."""
+    try:
+        r = subprocess.run([path, '-v'], capture_output=True, text=True, timeout=10, env=env)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    out = r.stdout + r.stderr
+    for v in ('5.3', '5.4'):
+        if f'Lua {v}' in out:
+            return v
+    return None
 
 
 def _is_53(path, env=None):
     """True when the binary at path reports Lua 5.3 for -v."""
-    try:
-        r = subprocess.run([path, '-v'], capture_output=True, text=True, timeout=10, env=env)
-    except (OSError, subprocess.TimeoutExpired):
-        return False
-    return 'Lua 5.3' in (r.stdout + r.stderr)
+    return version(path, env) == '5.3'
 
 
 def run_env():
@@ -44,11 +61,30 @@ def run_env():
 
 
 def find(tool):
-    """Path of a Lua 5.3 'luac' or 'lua', or None."""
+    """Path of a Lua 5.3 'luac' or 'lua'; on macOS without one a Lua 5.4 (find_54); None when there is none."""
     env = run_env()
     explicit = os.environ.get(ENV[tool])
     if explicit:
-        return explicit if _is_53(explicit, env) else None
+        ok = ('5.3', '5.4') if sys.platform == 'darwin' else ('5.3',)
+        return explicit if version(explicit, env) in ok else None
+    found = _find_53(tool, env)
+    if found is None and sys.platform == 'darwin':
+        found = find_54(tool, env)
+    return found
+
+
+def find_54(tool, env=None):
+    """Path of a Lua 5.4 'luac' or 'lua' on PATH, then in BREW_BIN_DIRS; None when there is none."""
+    for d in (None,) + BREW_BIN_DIRS:
+        for name in NAMES_54[tool]:
+            p = shutil.which(name, path=d)
+            if p and version(p, env) == '5.4':
+                return p
+    return None
+
+
+def _find_53(tool, env):
+    """Path of a Lua 5.3 'luac' or 'lua' on PATH, in KEG_DIRS or in CACHE; None when there is none."""
     for name in NAMES[tool]:
         p = shutil.which(name)
         if p and _is_53(p, env):
@@ -97,9 +133,9 @@ def brew_hint(formula, brew=None):
 
 
 def hint():
-    """One-line install hint for Lua 5.3 for the current operating system."""
+    """One-line install hint for Lua (5.3; 5.4 on macOS) for the current operating system."""
     if sys.platform == 'darwin':
-        return brew_hint('lua@5.3') + ' (found in the keg-only directory without linking)'
+        return brew_hint('lua') + ' (Lua 5.4; Homebrew no longer has lua@5.3)'
     if os.name == 'nt':
         return ('Windows: Lua 5.3 Windows binaries (LuaBinaries, lua-5.3.6_Win64_bin.zip from '
                 'luabinaries.sourceforge.net); put lua53.exe and luac53.exe on PATH or set CLUAI_LUA/CLUAI_LUAC')
@@ -115,8 +151,10 @@ def main(argv):
     luac, lua = find('luac'), find('lua')
     print(f'LUAC={luac or ""}')
     print(f'LUA={lua or ""}')
+    if lua:
+        print(f'LUA_VERSION={version(lua, run_env())}')
     if not luac or not lua:
-        print('Lua 5.3 not found. ' + hint(), file=sys.stderr)
+        print('Lua not found. ' + hint(), file=sys.stderr)
         return 1
     return 0
 
