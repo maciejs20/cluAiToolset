@@ -4,40 +4,52 @@ All notable changes of cluAiToolset. Format: Keep a Changelog; versions: SemVer.
 
 ## [0.5.0] - 2026-12-05
 
-Design change (operator decision, 2026-12-05): everything the toolset installs lives inside the folder the user
-chose (the house folder), found on the first Windows run, where Claude had cloned into the house folder anyway,
+Design change (operator decision, 2026-12-05): the toolset and everything it downloads live inside the folder the
+user chose (the house folder). Seen on the first Windows run, where Claude had cloned into the house folder anyway,
 installed Lua to the user profile, changed PATH, and `setup.py` took a Java 8 runtime from PATH instead of the Java
-bundled with Object Manager.
+bundled with Object Manager. The 0.4.x rule "clone the toolset outside the house folder" is reversed.
 
 ### Changed
 
 - New layout: the clone is `<house>/cluAiToolset/` and everything downloaded for the tools goes to
-  `<house>/cluAiToolset/.local/` (git-ignored). Nothing changes PATH or a shell profile. Only two things outside the
-  house folder remain, each needing the user's consent: the global skill copy in `~/.claude/skills` and
-  system-wide installs (Homebrew, a JDK, apt, winget; Lua 5.4 from Homebrew on macOS is the one Lua install outside
-  the folder).
+  `<house>/cluAiToolset/.local/` (git-ignored). Nothing changes PATH or a shell profile. What stays outside the house
+  folder needs the user's consent, asked separately: the global skill copy in `~/.claude/skills` and system-wide
+  installs (a JDK, Homebrew formulas, apt, winget; Lua 5.4 from Homebrew on macOS is the one Lua install outside the
+  folder). The user installs Homebrew itself.
+- Work files (unpacked package with `properties.xml`, script sources, manifest, tests, generated Lua, review
+  material, draft output, `--keep-work` directories) live in `<toolset>/work/<project>-<x.y.z>/` (git-ignored), not
+  in the system temporary directory, and Claude deletes that subfolder after the hand-over because it holds the
+  project key. Tools that unpack a package only to read it keep using a short-lived system temporary directory that
+  they delete themselves.
 - `luatools.py` searches `CLUAI_LUAC` / `CLUAI_LUA`, then `<toolset>/.local/lua/` (also `bin/` and `usr/bin/`), then
   PATH and the known directories as before. The Linux download from the distribution packages now unpacks into
   `.local/lua/` instead of `~/.cache/cluAiToolset/lua53`; a Lua fetched there before 0.5.0 is not found any more, run
   `luatools.py --fetch` again.
 - `setup.py` finds Object Manager itself when `--om-home` and `OM_HOME` are not given (Windows: Program Files,
-  Program Files (x86), Desktop, Downloads; macOS: `/Applications`, `~/Applications`; Linux: home, `~/Desktop`,
-  `~/Pulpit`; the folder and one or two levels below it; the newest version wins), and its Java check then uses that
-  Object Manager's Java. The path is written to `om-home.txt` next to the installed skill and into the "Installed
-  copy:" line.
+  Program Files (x86), Desktop, Downloads; macOS: `/Applications`, `~/Applications`, Desktop, Downloads; Linux: home,
+  `~/Desktop`, `~/Pulpit`; up to three levels below each; the newest version wins and every other hit is printed, so
+  Claude asks which one sends the configuration). Its Java check then uses that Object Manager's Java. The path is
+  written to `om-home.txt` next to the installed skill and into the "Installed copy:" line; `om-home.txt` and
+  `python-path.txt` of an earlier run are removed when their value is no longer known. `om_generate.version_key` is
+  public now.
 - The skill looks for the toolset first as `./cluAiToolset` of the folder Claude was started in, then the
   "Installed copy:" path or `toolset-path.txt`, then `CLUAI_HOME`, so one global skill copy serves several house
-  folders. The old global skill copy needs no change; it is not removed or touched.
+  folders; when the house clone holds a different `SKILL.md`, Claude follows that one. An older global copy is
+  reported outdated by `setup.py --check`; run `setup.py` again (with the user's consent) to refresh it.
+- `luatools.py --fetch` also runs when only `lua` is missing, and on failure prints `fetch failed: ...` and exits 1.
+  Install hints now name `--fetch`; the Windows hint uses `py -3 -I`.
 - `templates/house-CLAUDE.md`, `SKILL.md` and `docs/07-workflow.md` drop the separate question for the clone and the
   PATH rules; they keep the question before the global skill copy, any system-wide install and any connection to a
-  controller.
+  controller, and say that `cluAiToolset/` also changes by the Lua download and its git-ignored work files.
 
 ### Added
 
 - `luatools.py --fetch` and `setup.py --fetch-lua` download the LuaBinaries 5.3.6 Windows zip
-  (`lua-5.3.6_Win64_bin.zip` from SourceForge, plain `urllib`) into `.local/lua/` and extract `lua53.exe`,
-  `luac53.exe` and `lua53.dll`. Checked once with a real download on Linux (347700 bytes, the four expected files);
-  the tests use a fake download and no network. macOS has no download and names the Homebrew command.
+  (`lua-5.3.6_Win64_bin.zip` from SourceForge, plain `urllib`) into `.local/lua/` and extract three files
+  (`lua53.exe`, `luac53.exe`, `lua53.dll`). Checked once with a real download on Linux (347700 bytes, the four
+  expected files); the tests use a fake download and no network. `setup.py --fetch-lua` downloads and then only
+  checks: it never installs the skill copy, also together with `--check`. macOS has no download and names the
+  Homebrew command.
 - `setup.py --where [<house folder>]` prints the toolset found in the order above.
 - A manual install mode for advanced users (toolset cloned anywhere, system-wide Lua and JDK, `CLUAI_HOME`,
   `CLUAI_LUA`, `CLUAI_LUAC`, `OM_HOME`) works with the same tools and is described in `README.md` and
@@ -45,8 +57,11 @@ bundled with Object Manager.
 
 ### Documentation
 
-- `README.md` (Polish) describes the new layout and has the sections "Bezpieczeństwo" and "Instalacja ręczna (dla
-  zaawansowanych)".
+- `README.md` (Polish): a testing-stage note in the "Uwaga" box, the new layout, the sections "Przykładowe rozmowy"
+  (four short dialogues and further requests), "Bezpieczeństwo" and "Instalacja ręczna (dla zaawansowanych)", the
+  tested systems stated as they are (Linux; macOS installed and built with OM 1.14.1; Windows installed only), one term
+  "folder" throughout.
+- `docs/architecture.md` lists the new functions; `docs/08-testing.md` and `docs/07-workflow.md` name the work folder.
 
 ## [0.4.19] - 2026-12-05
 

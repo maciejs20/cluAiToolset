@@ -13,14 +13,16 @@ reported as not done; nothing is "probably fine".
   with Java 25). `python3 -I tools/setup.py --check` finds the Object Manager itself (see below) and checks exactly
   that Java; `--om-home <OM>` overrides.
 - An Object Manager installation (the version that will send the configuration; tested with OM 1.13.1; OM 1.14.0 with
-  its bundled Java works). `setup.py` looks for it when `--om-home` and `OM_HOME` are not given: Windows Program Files,
-  Program Files (x86), Desktop and Downloads; macOS `/Applications` and `~/Applications`; Linux the home folder,
-  `~/Desktop` and `~/Pulpit`, in each place and one or two folders below it; the newest version wins. The result is
-  written to `om-home.txt` next to the installed skill and into its "Installed copy:" line.
+  its bundled Java works; on macOS OM 1.14.1 was used to build files, none of them sent to controllers yet). `setup.py` looks for it when `--om-home` and `OM_HOME` are not given: Windows Program Files,
+  Program Files (x86), Desktop and Downloads; macOS `/Applications`, `~/Applications`, Desktop and Downloads; Linux the
+  home folder, `~/Desktop` and `~/Pulpit`, in each place and up to three levels below it; the newest version wins and
+  every other hit is printed, so Claude can ask which one sends the configuration. The result is written to
+  `om-home.txt` next to the installed skill and into its "Installed copy:" line.
 - Lua 5.3 (`luac` and `lua`) for syntax checks and PC tests. `luatools.py` searches in this order: `CLUAI_LUAC` /
   `CLUAI_LUA`, then `<toolset>/.local/lua/` (also its `bin/` and `usr/bin/`), then PATH and the known directories
-  (Homebrew, keg-only). `python3 -I tools/luatools.py --fetch` (or `setup.py --fetch-lua`) downloads into
-  `.local/lua/` without administrator rights and without a PATH change: on Windows the LuaBinaries 5.3.6 zip
+  (Homebrew, keg-only). `python3 -I tools/luatools.py --fetch` (or `setup.py --fetch-lua`, which then only
+  checks and never installs the skill copy) downloads into `.local/lua/` without administrator rights and without a
+  PATH change: on Windows the LuaBinaries 5.3.6 zip
   (`lua-5.3.6_Win64_bin.zip` from SourceForge; `lua53.exe`, `luac53.exe`, `lua53.dll`), on Debian/Ubuntu the
   `lua5.3` packages unpacked there. macOS has no download: it needs Homebrew (installed by the user, it asks for the
   administrator password) and `<brew> install lua@5.4` (keg-only, found without PATH changes), which is Lua 5.4,
@@ -39,14 +41,16 @@ reported as not done; nothing is "probably fine".
 - Everything the toolset installs lives inside the house folder, the directory Claude was started in (design
   decision, op. 2026-12-05). The exceptions need the user's explicit consent, asked separately for each: the skill
   copy in `~/.claude/skills/grenton-clu` (one global copy may serve several house folders; it finds the toolset as
-  `./cluAiToolset` of the current house folder first) and every system-wide install (Homebrew, a JDK, apt, winget).
+  `./cluAiToolset` of the current house folder first) and every system-wide install (a JDK, Homebrew formulas, apt,
+  winget). Homebrew itself is installed by the user, never by Claude.
   Until then run only checks (`setup.py --check`, `luatools.py`). Homebrew is often outside PATH on macOS: `setup.py`
   finds it in `/opt/homebrew/bin` and `/usr/local/bin` and names its full path in the install hints; use that path
   instead of changing PATH.
 - The house folder has a `CLAUDE.md` copied from `templates/house-CLAUDE.md` at set-up; it names this toolset by
   its repository address, never by a path on one computer (design decision, op. 2026-12-04).
 - The house folder is the directory Claude was started in; no path is fixed. `cluAiToolset/` in it is the toolset and
-  changes only by updating it (`git pull`, then `setup.py`). Project work writes only into
+  changes only by updating it (`git pull`, then `setup.py`), by the Lua download into its `.local/` and by the
+  tools' own git-ignored files (`work/`, `__pycache__`). Project work writes only into
   `working/<project>/`, one folder per project, created when missing; `<project>` is the package name without
   version (for example `projekt` for production, `test` for a test installation), so a test and a production
   project never share files (design decision, op. 2026-12-04). A project folder holds exactly two kinds of files and
@@ -55,10 +59,14 @@ reported as not done; nothing is "probably fine".
   Manager steps, the expected log lines, the PC checks, what was not checked, operator decisions with their date and
   open items) and the versioned packages `<project>-<x.y.z>.omp`. A draft build
   (`--no-transpile`) writes `<output>-draft.omp` next to the manifest's `output`; a manifest for a draft names an
-  `output` in the session scratch directory, never in `working/`. Everything outside
-  `working/` is read only. Script sources, the manifest, copies of the originals, tests and generated Lua live in a
-  temporary work directory outside the house folder (the session scratch directory); the package holds the final
-  sources. Packages and diagnostic packs contain the project key: never commit them to a public repository.
+  `output` in the work directory below, never in `working/`. Everything outside
+  `working/` is read only. Work files (the unpacked package with `properties.xml`, script sources, the manifest, copies
+  of the originals, tests, generated Lua, review material) live in `<toolset>/work/<project>-<x.y.z>/` inside the
+  house folder (git-ignored), never in the system temporary directory, and Claude deletes that subfolder after the
+  hand-over because it holds the project key (design decision, op. 2026-12-05). Draft output and `--keep-work`
+  directories go there too. Tools that unpack a package only to read it (`summary`, `controllers`, `refs`, ...) use a
+  short-lived directory in the system temporary directory and delete it themselves before they exit. The package holds
+  the final sources. Packages and diagnostic packs contain the project key: never commit them to a public repository.
 
 ## Language
 
@@ -115,7 +123,7 @@ Write down, before coding:
 
 ## 5. Write the code
 
-- In the temporary work directory (never in `working/`) create `<controller>/<script>.lua` for every new or changed
+- In `<toolset>/work/<project>-<x.y.z>/` (never in `working/`) create `<controller>/<script>.lua` for every new or changed
   script (copied from the unpacked package first, then edited), a copy of the original files, the tests and
   `manifest.json` whose `output` is `working/<project>/<project>-<x.y.z>.omp`.
 - Follow [04-writing-scripts.md](04-writing-scripts.md). Keep the header of every script you touch short and

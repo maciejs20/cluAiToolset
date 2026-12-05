@@ -11,8 +11,8 @@
 | Generated code check | `tools/` | `check_generated.py`: `commented_lines`, `inactive_lines`, `main` | `tests/test_check_generated.py`; used by `omp.py build` |
 | Deployed code comparison | `tools/` | `compare_user_lua.py`: `split_functions`, `compare`, `function_diff`, command line | `tests/test_compare_user_lua.py` |
 | Log reader | `tools/` | `clu_log.py`: `read_log`, `strip_iac`, command line | `tests/test_clu_log.py` |
-| Installer | `tools/` | `setup.py`: `install_skill`, `check_java`, `check_lua`, `check_python`, `find_python`, command line | `tests/test_setup.py` |
-| Lua finder | `tools/` | `luatools.py`: `find`, `run_env`, `fetch_debian`, `find_brew`, `brew_hint`, `version`, `find_54` | `tests/test_luatools.py` |
+| Installer | `tools/` | `setup.py`: `install_skill`, `find_om_homes`, `locate_toolset`, `check_java`, `check_lua`, `check_python`, `find_python`, command line (`--check`, `--fetch-lua`, `--where`) | `tests/test_setup.py` |
+| Lua finder | `tools/` | `luatools.py`: `find`, `run_env`, `fetch`, `fetch_windows`, `fetch_debian`, `find_brew`, `brew_hint`, `version`, `find_54` | `tests/test_luatools.py` |
 | PC test harness | `tools/harness/` | `stubs.lua` | `tests/lua/test_harness_example.lua` |
 | Documentation | `docs/`, `skills/grenton-clu/` | Markdown | `tests/test_docs.py` |
 | Check runner | `scripts/` | `check.py` | runs all of the above |
