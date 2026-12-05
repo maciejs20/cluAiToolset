@@ -10,8 +10,9 @@ Commands (paths are files or directories; a directory is an unpacked project):
                                           (a renamed item is then not reported as removed and added)
   raw <dir|file.omp>                      check the indexes of RAW-ALLOWED scripts against the module interfaces
                                           (tools/rawcheck.py); exit 1 on a mismatch
-  controllers <dir|file.omp>              name, serial number and IP address of every controller, as CLU discovery
-                                          in Object Manager shows them (handover check against the wrong project)
+  controllers <dir|file.omp>              name, serial number, IP address and persist=yes|no (user features can be
+                                          persistent) of every controller, as CLU discovery in Object Manager shows
+                                          them (handover check against the wrong project)
   thermostats <dir|file.omp>              thermostat settings and decoded weekly schedules (tools/thermostat.py)
   build <manifest.json> (--om-home DIR | --no-transpile) [--keep-work DIR]
                                           build a new package from a manifest (docs/02-project-package.md); without
@@ -79,9 +80,12 @@ def cmd_summary(args):
 
 
 def print_controllers(project_dir):
-    """Prints one 'controller: <name> serial=<n> ip=<a>' line per controller of an unpacked project."""
-    for name, serial, ip in omplib.controller_identity(omplib.read_model(project_dir)):
-        print(f'controller: {name} serial={serial or "-"} ip={ip or "-"}')
+    """Prints one 'controller: <name> serial=<n> ip=<a> persist=yes|no' line per controller of an unpacked project;
+    persist says whether OM offers "persist" for a user feature there (omplib.persistence_supported)."""
+    text = omplib.read_model(project_dir)
+    for c, (name, serial, ip) in zip(omplib.controllers(text), omplib.controller_identity(text)):
+        persist = 'yes' if omplib.persistence_supported(c) else 'no'
+        print(f'controller: {name} serial={serial or "-"} ip={ip or "-"} persist={persist}')
 
 
 def cmd_controllers(args):

@@ -62,8 +62,8 @@ class BuildTest(unittest.TestCase):
     def test_build_lists_controller_serials_and_addresses(self):
         code, text = self.run_build()
         self.assertEqual(code, 0, text)
-        self.assertIn('controller: CLU221000001 serial=221000001 ip=192.0.2.10\n', text)
-        self.assertIn('controller: Gate1 serial=- ip=192.0.2.11\n', text)
+        self.assertIn('controller: CLU221000001 serial=221000001 ip=192.0.2.10 persist=yes\n', text)
+        self.assertIn('controller: Gate1 serial=- ip=192.0.2.11 persist=no\n', text)
 
     def test_build_sets_send_flag_of_touched_controllers_only(self):
         work = os.path.join(self.tmp, 'flags')
@@ -227,8 +227,8 @@ class TempCleanupTest(unittest.TestCase):
     def test_controllers_of_a_package(self):
         code, text, left = self.run_cmd('controllers', self.base)
         self.assertEqual((code, left), (0, set()), text)
-        self.assertEqual(text, 'controller: CLU221000001 serial=221000001 ip=192.0.2.10\n'
-                               'controller: Gate1 serial=- ip=192.0.2.11\n')
+        self.assertEqual(text, 'controller: CLU221000001 serial=221000001 ip=192.0.2.10 persist=yes\n'
+                               'controller: Gate1 serial=- ip=192.0.2.11 persist=no\n')
 
     def test_controllers_of_a_missing_package(self):
         code, text, left = self.run_cmd('controllers', os.path.join(self.tmp, 'missing.omp'))

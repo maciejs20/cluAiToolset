@@ -44,6 +44,95 @@ An installed copy of this skill names the toolset path in a line starting "Insta
 `<toolset>/skills/grenton-clu/`), then the environment variable `CLUAI_HOME`. Documentation: `<toolset>/docs/`;
 tools: `<toolset>/tools/`.
 
+## Quick reference
+
+Use this section first. Read from the docs only the section a task names here, by heading, not whole files.
+
+Done by the toolset itself (`02-project-package.md`, "Supported edits"): new script (with parameters), new user feature,
+change of an object property, changed script text, event commands of an object or controller (at most 4 per event),
+renames of a controller, object (module IO or virtual) and script, new timer, the send flag. Done by the operator in
+OM (you describe the clicks): new modules, IO objects, virtual objects other than timers (thermostat, presence, HTTP),
+any deletion, renaming a tree folder or a user feature, moving a module.
+
+Commands (`python3 -I <toolset>/tools/<tool>`; the syntax is in each tool's docstring):
+
+- `omp.py unpack <file.omp> <dir>`: extracts a package into an empty directory.
+- `omp.py check <dir>`: static project check; prints `ERROR`/`WARN` lines and `check: errors=<n> warnings=<n>`.
+- `omp.py summary <dir|file.omp>`: JSON of controllers, scripts, features, objects, properties.
+- `omp.py controllers <dir|file.omp>`: `controller: <name> serial=<n> ip=<a> persist=yes|no` per controller;
+  `persist=yes` = OM offers "persist" for a user feature there.
+- `omp.py diff <old> <new> [--manifest <m.json>]`: removed, added, changed items; exit 1 when anything was removed.
+- `omp.py raw <dir|file.omp>`: checks the indexes of `RAW-ALLOWED` scripts against the module interfaces.
+- `omp.py thermostats <dir|file.omp>`: thermostat settings and decoded weekly schedules.
+- `omp.py build <manifest.json> --om-home <OM dir> [--keep-work <dir>]`: builds the package; ends `build: OK <file>`.
+- `oml_lint.py [--gate] <file.lua> ...`: `ERROR`/`WARN` lines for script sources; exit 1 on an error.
+- `om_generate.py --om-home <OM dir> <unpacked dir> <out dir>`: runs OM's generator; prints `ok=<n> fail=<n>`.
+- `check_generated.py <generated dir> <scripts dir> [luac]`: `commented_code_lines=0 syntax_errors=0` is required.
+- `compare_user_lua.py [--diff] [--om <om.lua>] <deployed user.lua|dir> <generated file|dir>`: per function SAME,
+  DIFFERS, ONLY_DEPLOYED, ONLY_PACKAGE.
+- `clu_log.py <address> <seconds> <out file> [--port 23]`: reads the log stream (read only, needs the user's consent).
+- `setup.py --check [--om-home <OM dir>]`: reports what is missing (skill copy, Python, Java, Lua); changes nothing.
+- `luatools.py [--fetch]`: prints `LUAC=<path>` and `LUA=<path>` or an install hint.
+
+Manifest, every key (`02-project-package.md`, "Building a new package"; all but `base`, `output`, `version` optional):
+
+```json
+{
+  "base": "<house folder>/working/<project>/<project>-2.2.0.omp",
+  "output": "<house folder>/working/<project>/<project>-2.2.1.omp",
+  "version": "2.2.1",
+  "features": [{"controller": "CLU221000001", "name": "tempLiving", "type": "NUMBER", "default": "0",
+                "persist": false}],
+  "scripts": [
+    {"controller": "CLU221000001", "name": "calc", "source": "CLU221000001/calc.lua", "new": true,
+     "params": [{"name": "room", "type": "STRING", "default": "living"}]},
+    {"controller": "CLU221000001", "name": "onInit", "source": "CLU221000001/onInit.lua"}
+  ],
+  "properties": [{"object": "thermo_living", "property": "Source", "old": "<old value>", "new": "<new value>"}],
+  "events": [{"object": "window_living", "event": "OnSwitchOn", "commands": ["CLU221000001->calc(\"living\")"]}],
+  "version_check": [{"controller": "CLU221000001", "script": "onInit"}],
+  "renames": [{"kind": "controller|object|script", "old": "A", "new": "B", "controller": "only for a script"}],
+  "timers": [{"controller": "CLU221000001", "name": "timer5min", "time_ms": 300000, "mode": 1}],
+  "convert_visual": false
+}
+```
+
+Feature types: NUMBER, STRING, BOOLEAN, OTHER; `persist` only where `omp.py controllers` says `persist=yes`, never for
+OTHER. Timer `mode`: 0 CountDown, 1 Interval. Renames apply first, in order; timers after them.
+
+Recipes (every one: newest package in `working/<project>/`, `omp.py unpack`, `omp.py check`; then write the manifest,
+bump `PROJECT_VERSION` in the `onInit` scripts, `oml_lint.py`, `omp.py build`, `omp.py diff`, review, hand-over):
+
+- Add a user feature: `features` entry; `omp.py controllers` tells whether persist is possible; a script that uses
+  it goes into `scripts`.
+  Read `05-objects-and-devices.md`, "User features", only for value rules.
+- Change a script: edit a copy of `scripts/<controller>/<name>.lua`; `scripts` entry without `new`. Read
+  `04-writing-scripts.md` "Style rules" and the section of the topic (remote calls, listeners, events before polling).
+- New script: `scripts` entry with `"new": true` (and `params`); `03-oml-generator.md` "Script parameters".
+- Change a property: `properties` entry; `old` must match the current value exactly once (see `omp.py summary`).
+- Event command: `events` entry (the full list for that event; an empty list removes them); `03-oml-generator.md`
+  "Event commands".
+- Rename: `renames` entry; read `02-project-package.md` "Supported edits" for what a rename changes and refuses.
+- New timer: `timers` entry; the project must already hold a timer of the same controller type.
+- List controllers: `omp.py controllers <package>`.
+- Read a log: ask the user for it or, with consent, `clu_log.py`; `09-diagnostics.md` "Logs".
+
+Where to read (one section by heading):
+
+| Task | File, heading |
+|---|---|
+| Process, hand-over, what the user must do | `07-workflow.md`, "7. Build the package", "8. Hand over" |
+| What the controller does, trust labels, events, persistence | `01-platform.md`, "Events", "Persistence" |
+| What an edit writes, manifest, build steps | `02-project-package.md`, "Supported edits", "Building a new package" |
+| OML rules, `set` or `execute`, parameters | `03-oml-generator.md`, "Rules for script sources", "Methods" |
+| Style, logging, calling another controller | `04-writing-scripts.md`, "Style rules", "Calling another controller" |
+| Lights, inputs, thermostat, timer, user features | `05-objects-and-devices.md`, the object's heading |
+| Gate differences | `06-clu-vs-gate.md`, "Consequences for code" |
+| PC tests of generated Lua | `08-testing.md`, "Level 3: PC tests of generated code" |
+| Logs, restarts, service console | `09-diagnostics.md`, "Logs", "Investigating restarts" |
+| Before hand-over | `10-checklist.md` (whole) |
+| Secrets, actions that need the operator | `11-safety.md` (whole) |
+
 ## Setting up a house folder (first run, or when tools fail)
 
 The toolset lives outside the house folder (never clone it into the house folder). When `python3` is older than
@@ -82,10 +171,9 @@ When the user asks to prepare a folder, or the toolset is not found:
 
 ## Before the first change in a session
 
-Read `<toolset>/docs/07-workflow.md` (the process), `03-oml-generator.md`, `04-writing-scripts.md`,
-`06-clu-vs-gate.md`; then the pages the task needs (`01-platform.md`, `02-project-package.md`,
-`05-objects-and-devices.md`, `08-testing.md`, `09-diagnostics.md`, `11-safety.md`). Before handing over walk through
-`10-checklist.md`.
+Use the quick reference above. Read only the doc sections it names for the task, by heading. Read
+`<toolset>/docs/07-workflow.md` in full only when unsure about the process. Before handing over, walk through
+`10-checklist.md` (whole).
 
 ## Rules that are never broken
 

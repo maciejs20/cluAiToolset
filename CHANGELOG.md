@@ -2,6 +2,25 @@
 
 All notable changes of cluAiToolset. Format: Keep a Changelog; versions: SemVer.
 
+## [0.4.13] - 2026-12-05
+
+### Added
+
+- Skill: a "Quick reference" section with what the toolset does itself and what the operator does in OM, one line per
+  command, the full manifest with every key, recipes for frequent tasks and a table of task to doc section, so a
+  session no longer reads whole docs or tool sources to learn what the toolset can do.
+- `omp.py controllers` appends `persist=yes|no` to each `controller:` line: whether OM offers "persist" for a user
+  feature on that controller. The other fields and their order are unchanged.
+
+### Changed
+
+- Skill, "Before the first change in a session": use the quick reference and read only the doc sections it names;
+  `07-workflow.md` in full only when unsure about the process; `10-checklist.md` before hand-over stays.
+
+### Documentation
+
+- `docs/02-project-package.md`, "Controller identity": describes `persist=yes|no`.
+
 ## [0.4.12] - 2026-12-05
 
 ### Fixed

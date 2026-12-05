@@ -193,10 +193,12 @@ block a build.
 
 ## Controller identity
 
-`python3 -I tools/omp.py controllers <dir|package>` prints `controller: <name> serial=<n> ip=<address>` per
-controller; `omp.py build` prints the same lines. `system.xml` stores the serial number in hex (`<serialNumber>`), CLU
-discovery in Object Manager shows it in decimal; the tool prints the decimal form (confirmed on device). The lines go
-into the hand-over, so the operator can tell that OM has the right project open (`07-workflow.md`, step 8).
+`python3 -I tools/omp.py controllers <dir|package>` prints `controller: <name> serial=<n> ip=<address>
+persist=yes|no` per controller; `omp.py build` prints the same lines. `persist=yes` means OM offers "persist" for a
+user feature of that controller (`omplib.persistence_supported`, [01-platform.md](01-platform.md#persistence)).
+`system.xml` stores the serial number in hex (`<serialNumber>`), CLU discovery in Object Manager shows it in decimal;
+the tool prints the decimal form (confirmed on device). The lines go into the hand-over, so the operator can tell that
+OM has the right project open (`07-workflow.md`, step 8).
 
 ## Comparing packages
 
