@@ -44,9 +44,10 @@ zgodą instaluje osobną. Na Macu potrzebny jest jeszcze Homebrew (https://brew.
 administratora, więc instalujesz go sam w Terminalu, według instrukcji ze strony. Resztę Claude zainstaluje przez
 Homebrew za Twoją zgodą.
 
-Narzędzia sprawdziłem w systemie Linux. Na Macu zainstalowałem je i zbudowałem nimi pliki projektu (Object
-Manager 1.14.1), a w systemie Windows tylko je zainstalowałem (Object Manager 1.14.0). Żadnego pliku
-przygotowanego w tych dwóch systemach nie wysłałem jeszcze do sterowników.
+Skill rozwijam w systemie Linux i tam jest najlepiej sprawdzony. Na Macu go testuję: zainstalowałem go
+i zbudowałem nim pliki projektu (Object Manager 1.14.1). Windows jest sprawdzony najsłabiej: skill tylko
+zainstalowałem (Object Manager 1.14.0). Żadnego pliku przygotowanego na Macu ani w Windows nie wysłałem jeszcze
+do sterowników.
 
 ## Jak to wygląda na co dzień
 
