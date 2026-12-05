@@ -23,6 +23,7 @@ REQUIRED = [
     ('nothing outside the house folder without permission', '07-workflow.md',
      r"Everything the toolset installs lives inside the house folder"),
     ('two install modes', '07-workflow.md', r'Two install modes \(design decision'),
+    ('work files in the toolset work folder', '07-workflow.md', r'`<toolset>/work/<project>-<x\.y\.z>/`'),
     ('handover lists controller serials', '07-workflow.md', r'serial numbers Object Manager shows must match'),
     ('assignment takes rest of line', '03-oml-generator.md', r'takes the rest of the line'),
     ('no -> in comments', '03-oml-generator.md', r'No `->` in any comment'),

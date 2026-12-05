@@ -31,12 +31,12 @@ def run_result(stdout='', stderr=''):
 
 class VersionKeyTest(unittest.TestCase):
     def test_numbers_of_the_jar_name(self):
-        self.assertEqual(om_generate._version_key('/x/plugins/com.grenton.om_1.13.1.262202.jar'),
+        self.assertEqual(om_generate.version_key('/x/plugins/com.grenton.om_1.13.1.262202.jar'),
                          (1, 13, 1, 262202))
 
     def test_compares_numerically_not_as_text(self):
-        self.assertGreater(om_generate._version_key('com.grenton.om_1.13.0.jar'),
-                           om_generate._version_key('com.grenton.om_1.9.9.jar'))
+        self.assertGreater(om_generate.version_key('com.grenton.om_1.13.0.jar'),
+                           om_generate.version_key('com.grenton.om_1.9.9.jar'))
 
 
 class FindOmTest(unittest.TestCase):

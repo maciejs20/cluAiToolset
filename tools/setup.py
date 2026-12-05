@@ -12,10 +12,12 @@ interpreter (the running one, else the one find_python finds) goes into the "Ins
 3.10+ (when the running Python is older, find_python names a newer interpreter on PATH, from Homebrew or
 python.org), Java (a JDK 11+ with the compiler module) and Lua 5.3 (5.4 from Homebrew on macOS) and prints what is
 missing with an install hint for the current operating system. --fetch-lua downloads Lua into `<toolset>/.local/lua/`
-(Windows and Linux; macOS needs Homebrew, a system install).
+(Windows and Linux; macOS needs Homebrew, a system install) and then only checks: with it the skill copy is neither
+installed nor checked, so it needs no consent, and it also works together with --check.
 Object Manager: with --om-home (or the OM_HOME environment variable) that directory is used; without either,
-find_om_home looks in the usual places (Program Files, Desktop, Downloads, Applications, the home folder) and the
-newest version found wins. The result goes into `om-home.txt` next to the installed SKILL.md and into the
+find_om_homes looks in the usual places (Program Files, Desktop, Downloads, Applications, the home folder), up to
+three levels below each, the newest version wins and every other hit is printed too. The result goes into
+`om-home.txt` next to the installed SKILL.md and into the
 "Installed copy:" line. The Java check uses the java om_generate.py will use for that Object Manager (its bundled
 Java when that runs here and has the compiler, else java on PATH); without an Object Manager it checks java on PATH.
 Idempotent: a second run changes nothing when the installed copy is current. `--check` changes nothing and exits 1
@@ -97,8 +99,10 @@ def install_skill(target_root, check_only=False, toolset=TOOLSET, python=_AUTO, 
     dest = os.path.join(target_root, SKILL_NAME)
     want = installed_text(Path(src, 'SKILL.md').read_text(encoding='utf-8'), toolset, python, om_home)
     have = _read(os.path.join(dest, 'SKILL.md'))
-    files = {name: value for name, value in ((PATH_FILE, toolset), (PYTHON_FILE, python), (OM_FILE, om_home)) if value}
-    files_ok = all(_read(os.path.join(dest, name)) == value + '\n' for name, value in files.items())
+    wanted = ((PATH_FILE, toolset), (PYTHON_FILE, python), (OM_FILE, om_home))
+    files = {name: value for name, value in wanted if value}
+    stale = [name for name, value in wanted if not value and os.path.exists(os.path.join(dest, name))]
+    files_ok = not stale and all(_read(os.path.join(dest, name)) == value + '\n' for name, value in files.items())
     if have == want and files_ok:
         return 'current'
     if check_only:
@@ -107,6 +111,8 @@ def install_skill(target_root, check_only=False, toolset=TOOLSET, python=_AUTO, 
     Path(dest, 'SKILL.md').write_text(want, encoding='utf-8', newline='\n')
     for name, value in files.items():
         Path(dest, name).write_text(value + '\n', encoding='utf-8', newline='\n')
+    for name in stale:   # a path of an earlier run that is no longer valid must not outlive its value
+        os.remove(os.path.join(dest, name))
     return 'installed' if have is None else 'updated'
 
 
@@ -116,7 +122,8 @@ OM_PLUGIN_PATTERNS = ('plugins', os.path.join('*', 'plugins'), os.path.join('Con
 
 def om_search_roots(platform=None, home=None, env=None):
     """Directories in which find_om_home looks for an Object Manager (the installation may be in one of their
-    sub-folders): Windows Program Files, the user's Desktop and Downloads; macOS /Applications and ~/Applications;
+    sub-folders): Windows Program Files, the user's Desktop and Downloads; macOS /Applications, ~/Applications,
+    Desktop and Downloads;
     Linux the home folder, Desktop and Pulpit."""
     platform = platform or sys.platform
     home = home or os.path.expanduser('~')
@@ -125,7 +132,7 @@ def om_search_roots(platform=None, home=None, env=None):
         pf = [env.get(k) for k in ('ProgramFiles', 'ProgramFiles(x86)', 'ProgramW6432')]
         return [d for d in pf if d] + [os.path.join(home, d) for d in ('Desktop', 'Downloads')]
     if platform == 'darwin':
-        return ['/Applications', os.path.join(home, 'Applications')]
+        return ['/Applications'] + [os.path.join(home, d) for d in ('Applications', 'Desktop', 'Downloads')]
     return [home] + [os.path.join(home, d) for d in ('Desktop', 'Pulpit')]
 
 
@@ -143,21 +150,27 @@ def _subdirs(directory):
         return []
 
 
-def find_om_home(roots=None):
-    """Directory of the newest Object Manager installation found in roots (default om_search_roots()), looking in
-    each root and one or two levels below it. The result is the directory that holds plugins/ (on macOS the
-    Contents/<x> folder of the .app bundle); om_generate.find_om accepts it. None when there is none."""
-    best = None
+def find_om_homes(roots=None):
+    """Every Object Manager installation found in roots (default om_search_roots()), newest first, as directories
+    that hold plugins/ (on macOS the Contents/<x> folder of the .app bundle; om_generate.find_om accepts them). Each
+    root and the folders up to two levels below it are looked at, and OM_PLUGIN_PATTERNS reach one level further
+    (up to three levels below a root in all). One directory is listed once."""
+    found = {}
     for root in roots if roots is not None else om_search_roots():
         level = [root]
         for _ in range(3):
             for d in level:
                 for jar in _om_jars(d):
-                    key = om_generate._version_key(jar)
-                    if best is None or key > best[0]:
-                        best = (key, os.path.dirname(os.path.dirname(jar)))
+                    home = os.path.dirname(os.path.dirname(jar))
+                    found[home] = max(found.get(home, ()), om_generate.version_key(jar))
             level = [sub for d in level for sub in _subdirs(d)]
-    return best[1] if best else None
+    return [home for home, _key in sorted(found.items(), key=lambda kv: kv[1], reverse=True)]
+
+
+def find_om_home(roots=None):
+    """The newest Object Manager installation of find_om_homes, or None when there is none."""
+    homes = find_om_homes(roots)
+    return homes[0] if homes else None
 
 
 def java_hint():
@@ -244,18 +257,33 @@ def check_python(version=None, finder=find_python):
     return False, f'Python {have} is too old, need {need}+: install it from python.org (or Homebrew on macOS)'
 
 
+def _om_line(homes):
+    """Report line for the Object Manager search: the newest, and every other hit so that Claude can ask the user
+    which Object Manager sends the configuration."""
+    if not homes:
+        return 'object manager: not found (pass --om-home <dir>)'
+    line = f'object manager: {homes[0]}'
+    if len(homes) > 1:
+        line += ' (newest; also found: ' + ', '.join(homes[1:]) + '; ask the user which one sends the configuration)'
+    return line
+
+
 def run(root, check_only, om_home=None, fetch_lua=False):
     """Installs (unless check_only) and checks; returns (lines, missing_count). Without om_home the Object Manager
-    is searched (find_om_home); fetch_lua downloads Lua into the toolset first (not in check mode)."""
+    is searched (find_om_homes). fetch_lua downloads Lua into the toolset (also with check_only: it writes only
+    inside the toolset) and then only checks: the skill copy outside the house folder is never touched."""
     lines = []
-    if fetch_lua and not check_only:
+    if fetch_lua:
         lines.append(_fetch_lua())
     if not om_home:
-        om_home = find_om_home()
-        lines.append(f'object manager: {om_home or "not found (pass --om-home <dir>)"}')
-    skill = install_skill(root, check_only, om_home=om_home)
-    lines.append(f'skill: {skill} ({os.path.join(root, SKILL_NAME)})')
-    missing = skill in ('missing', 'outdated')
+        homes = find_om_homes()
+        om_home = homes[0] if homes else None
+        lines.append(_om_line(homes))
+    missing = False
+    if not fetch_lua:
+        skill = install_skill(root, check_only, om_home=om_home)
+        lines.append(f'skill: {skill} ({os.path.join(root, SKILL_NAME)})')
+        missing = skill in ('missing', 'outdated')
     for name, (ok, text) in (('python', check_python()), ('java', check_java(om_home)), ('lua', check_lua())):
         lines.append(f'{name}: {"ok" if ok else "MISSING"} {text}')
         missing = missing or not ok

@@ -23,7 +23,7 @@ HEADLESS = os.path.join(HERE, 'om_headless')
 NOISE = ('WARNING', 'DEBUG', 'duplicated', 'name: CLU_GATE', 'Error during interfaces', 'VisualPageDiagram')
 
 
-def _version_key(path):
+def version_key(path):
     """Sort key: the numbers in the jar file name (com.grenton.om_1.13.1.262202.jar gives (1, 13, 1, 262202))."""
     return tuple(int(n) for n in re.findall(r'\d+', os.path.basename(path)))
 
@@ -33,7 +33,7 @@ def find_om(om_home):
     hits = glob.glob(os.path.join(om_home, '**', 'plugins', 'com.grenton.om_*.jar'), recursive=True)
     if not hits:
         raise RuntimeError(f'no plugins/com.grenton.om_*.jar below {om_home}')
-    plugins = os.path.dirname(max(hits, key=_version_key))
+    plugins = os.path.dirname(max(hits, key=version_key))
     conf = os.path.join(os.path.dirname(plugins), 'configuration')
     if not os.path.isdir(conf):
         raise RuntimeError(f'no configuration/ next to {plugins}')
@@ -45,7 +45,7 @@ def classpath(plugins, work):
     ones), then every readable plugin jar. The main jar is not extracted: it holds class files that differ only in
     case (T.class and t.class), which a case-insensitive file system (macOS default) would merge; the JVM reads
     them from the jar case-sensitively."""
-    main_jar = max(glob.glob(os.path.join(plugins, 'com.grenton.om_*.jar')), key=_version_key)
+    main_jar = max(glob.glob(os.path.join(plugins, 'com.grenton.om_*.jar')), key=version_key)
     parts = [_unsigned_if_stubbed(main_jar, work)]
     with zipfile.ZipFile(main_jar) as z:
         for name in sorted(z.namelist()):

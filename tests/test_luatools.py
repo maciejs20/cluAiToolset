@@ -1,5 +1,6 @@
 """Tests of tools/luatools.py (finding Lua 5.3 binaries) with fake executables in temporary directories.
 Run: python3 -I -m unittest discover -s tests -t ."""
+import contextlib
 import io
 import os
 import stat
@@ -159,6 +160,12 @@ class FetchWindowsTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'download from .* failed: offline'):
             luatools.fetch_windows(opener=failing)
 
+    def test_html_page_instead_of_zip_is_an_error(self):
+        def html(url, timeout=None):
+            return io.BytesIO(b'<html>mirror page</html>')
+        with self.assertRaisesRegex(RuntimeError, 'download from .* failed'):
+            luatools.fetch_windows(opener=html)
+
     def test_fetch_on_macos_names_brew_and_downloads_nothing(self):
         with mock.patch.object(sys, 'platform', 'darwin'), self.assertRaisesRegex(RuntimeError, 'lua@5.4'):
             luatools.fetch()
@@ -168,6 +175,65 @@ class FetchWindowsTest(unittest.TestCase):
                 mock.patch.object(luatools, 'fetch_windows') as fw:
             luatools.fetch()
         fw.assert_called_once_with()
+
+
+class LocalLuaTest(unittest.TestCase):
+    """The unpatched constants."""
+
+    def test_local_lua_is_dot_local_lua_of_the_toolset(self):
+        self.assertEqual(luatools.LOCAL_LUA, os.path.join(luatools.TOOLSET, '.local', 'lua'))
+        self.assertTrue(os.path.isfile(os.path.join(luatools.TOOLSET, 'tools', 'luatools.py')))
+
+
+class FetchDebianTest(unittest.TestCase):
+    """fetch_debian and main --fetch with the system commands mocked."""
+
+    def setUp(self):
+        self.tmp = fixture.tempdir(self)
+        self.local = os.path.join(self.tmp, 'lua')
+        patcher = mock.patch.object(luatools, 'LOCAL_LUA', self.local)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_downloads_into_local_lua_and_unpacks_there(self):
+        calls = []
+
+        def fake_run(cmd, **kw):
+            calls.append((cmd, kw.get('cwd')))
+            if cmd[0] == 'apt-get':
+                Path(kw['cwd'], 'lua5.3.deb').write_bytes(b'')
+        with mock.patch.object(luatools.shutil, 'which', return_value='/usr/bin/x'), \
+                mock.patch.object(luatools.subprocess, 'run', side_effect=fake_run):
+            luatools.fetch_debian()
+        deb = os.path.join(self.local, 'deb')
+        self.assertEqual(calls[0], (['apt-get', 'download', 'lua5.3', 'liblua5.3-0'], deb))
+        self.assertEqual(calls[1][0], ['dpkg', '-x', os.path.join(deb, 'lua5.3.deb'), self.local])
+        self.assertFalse(os.path.exists(deb))
+
+    def test_without_apt_get_it_is_an_error(self):
+        with mock.patch.object(luatools.shutil, 'which', return_value=None), \
+                self.assertRaisesRegex(RuntimeError, 'apt-get/dpkg not available'):
+            luatools.fetch_debian()
+
+    def run_main(self, *args):
+        buf, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err):
+            code = luatools.main(['luatools.py', *args])
+        return code, buf.getvalue(), err.getvalue()
+
+    def test_main_fetch_runs_when_only_lua_is_missing(self):
+        found = {'luac': '/x/luac', 'lua': None}
+        with mock.patch.object(luatools, 'find', side_effect=lambda t: found[t]), \
+                mock.patch.object(luatools, 'fetch') as fetch:
+            self.run_main('--fetch')
+        fetch.assert_called_once_with()
+
+    def test_main_fetch_failure_exits_1_with_a_message(self):
+        with mock.patch.object(luatools, 'find', return_value=None), \
+                mock.patch.object(luatools, 'fetch', side_effect=RuntimeError('offline')):
+            code, _out, err = self.run_main('--fetch')
+        self.assertEqual(code, 1)
+        self.assertIn('fetch failed: offline', err)
 
 
 class RunEnvTest(unittest.TestCase):

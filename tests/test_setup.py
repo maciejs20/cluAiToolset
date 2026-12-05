@@ -128,9 +128,25 @@ class FindOmHomeTest(OmInstallBase):
         om = self.make_om('home', 'Desktop', 'OM-1.14.0')
         self.assertEqual(toolset_setup.find_om_home([os.path.join(self.tmp, 'home')]), om)
 
-    def test_does_not_look_three_levels_below(self):
+    def test_finds_installation_three_levels_below_a_root(self):
+        om = self.make_om('home', 'a', 'b', 'c')
+        self.assertEqual(toolset_setup.find_om_home([os.path.join(self.tmp, 'home')]), om)
+
+    def test_does_not_look_four_levels_below(self):
         self.make_om('home', 'a', 'b', 'c', 'd')
         self.assertIsNone(toolset_setup.find_om_home([os.path.join(self.tmp, 'home')]))
+
+    def test_every_hit_is_listed_newest_first_once(self):
+        old = self.make_om('r1', 'old', version='1.13.1.262202')
+        new = self.make_om('r2', 'new', version='1.14.0.262500')
+        roots = [os.path.join(self.tmp, 'r1'), os.path.join(self.tmp, 'r2'), os.path.join(self.tmp, 'r1')]
+        self.assertEqual(toolset_setup.find_om_homes(roots), [new, old])
+
+    def test_report_line_names_every_other_hit(self):
+        self.assertEqual(toolset_setup._om_line([]), 'object manager: not found (pass --om-home <dir>)')
+        self.assertEqual(toolset_setup._om_line(['/a']), 'object manager: /a')
+        line = toolset_setup._om_line(['/a', '/b'])
+        self.assertIn('object manager: /a (newest; also found: /b;', line)
 
     def test_newest_version_wins_across_roots(self):
         self.make_om('r1', 'old', version='1.13.1.262202')
@@ -160,7 +176,7 @@ class SearchRootsTest(unittest.TestCase):
 
     def test_macos_roots(self):
         self.assertEqual(toolset_setup.om_search_roots('darwin', '/Users/u'),
-                         ['/Applications', '/Users/u/Applications'])
+                         ['/Applications', '/Users/u/Applications', '/Users/u/Desktop', '/Users/u/Downloads'])
 
     def test_linux_roots(self):
         self.assertEqual(toolset_setup.om_search_roots('linux', '/home/u'),
@@ -185,6 +201,14 @@ class InstallOmHomeTest(InstallBase):
     def test_without_om_home_no_file(self):
         self.install()
         self.assertFalse(Path(self.dest, 'om-home.txt').exists())
+
+    def test_stale_om_home_and_python_files_are_removed_when_values_go(self):
+        toolset_setup.install_skill(self.root, False, self.toolset, '/a/python3.12', '/opt/OM')
+        self.assertEqual(self.install(check_only=True), 'outdated')
+        self.assertEqual(self.install(), 'updated')
+        self.assertFalse(Path(self.dest, 'om-home.txt').exists())
+        self.assertFalse(Path(self.dest, 'python-path.txt').exists())
+        self.assertEqual(self.install(), 'current')
 
 
 class LocateToolsetTest(OmInstallBase):
@@ -296,7 +320,7 @@ class ChecksTest(unittest.TestCase):
 class MainTest(unittest.TestCase):
     def setUp(self):
         self.root = os.path.join(fixture.tempdir(self), 'skills')
-        patcher = mock.patch.object(toolset_setup, 'find_om_home', return_value='/found/om')
+        patcher = mock.patch.object(toolset_setup, 'find_om_homes', return_value=['/found/om'])
         self.find_om = patcher.start()
         self.addCleanup(patcher.stop)
         for name in ('check_python', 'check_java', 'check_lua'):
@@ -346,9 +370,24 @@ class MainTest(unittest.TestCase):
         self.find_om.assert_not_called()
 
     def test_object_manager_not_found_is_reported_once(self):
-        self.find_om.return_value = None
+        self.find_om.return_value = []
         text = self.main('--check')[1]
         self.assertIn('object manager: not found (pass --om-home <dir>)', text)
+
+    def test_fetch_lua_never_installs_the_skill(self):
+        with mock.patch.object(toolset_setup.luatools, 'find', return_value=None), \
+                mock.patch.object(toolset_setup.luatools, 'fetch'):
+            code, text = self.main('--fetch-lua')
+        self.assertFalse(os.path.exists(self.root))
+        self.assertNotIn('skill:', text)
+
+    def test_fetch_lua_with_check_downloads_and_still_leaves_the_skill_dir_absent(self):
+        with mock.patch.object(toolset_setup.luatools, 'find', return_value=None), \
+                mock.patch.object(toolset_setup.luatools, 'fetch') as fetch:
+            text = self.main('--check', '--fetch-lua')[1]
+        fetch.assert_called_once_with()
+        self.assertIn('fetch-lua: downloaded', text)
+        self.assertFalse(os.path.exists(self.root))
 
     def test_fetch_lua_downloads_and_reports(self):
         with mock.patch.object(toolset_setup.luatools, 'find', return_value=None), \
@@ -368,11 +407,6 @@ class MainTest(unittest.TestCase):
             text = self.main('--fetch-lua')[1]
         fetch.assert_not_called()
         self.assertIn('fetch-lua: not needed', text)
-
-    def test_fetch_lua_in_check_mode_downloads_nothing(self):
-        with mock.patch.object(toolset_setup.luatools, 'fetch') as fetch:
-            self.main('--check', '--fetch-lua')
-        fetch.assert_not_called()
 
     def test_where_prints_the_toolset_found_from_the_house_folder(self):
         house = fixture.tempdir(self)
