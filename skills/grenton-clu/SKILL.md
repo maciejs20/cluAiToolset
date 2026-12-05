@@ -69,7 +69,7 @@ Commands (`python3 -I <toolset>/tools/<tool>`; the syntax is in each tool's docs
 - `omp.py check <dir>`: static project check; prints `ERROR`/`WARN` lines and `check: errors=<n> warnings=<n>`.
 - `omp.py summary <dir|file.omp>`: JSON of controllers, scripts, features, objects, properties.
 - `omp.py features <dir|file.omp>`: `feature: <controller> <name> type=<T> default=<v> persist=yes|no` per user
-  feature, then `features: <n>`.
+  feature, then `features: <n>`; here `persist` is the feature's own setting.
 - `omp.py controllers <dir|file.omp>`: `controller: <name> serial=<n> ip=<a> persist=yes|no` per controller;
   `persist=yes` = OM offers "persist" for a user feature there.
 - `omp.py diff <old> <new> [--manifest <m.json>]`: removed, added, changed items; exit 1 when anything was removed.
