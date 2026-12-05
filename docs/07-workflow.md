@@ -16,10 +16,11 @@ reported as not done; nothing is "probably fine".
 - Lua 5.3 (`luac` and `lua`) for syntax checks and PC tests, installed only with the user's permission: Linux `apt
   install lua5.3` or `python3 -I tools/luatools.py --fetch`, Windows LuaBinaries 5.3 (`luac53.exe`, `lua53.exe`) on
   PATH or `CLUAI_LUAC`/`CLUAI_LUA`. macOS needs Homebrew (installed by the user, it asks for the administrator
-  password) and uses `<brew> install lua`, which is Lua 5.4, because Homebrew no longer has lua@5.3 (found on the
-  first macOS run; design decision, op. 2026-12-05): 5.4 accepts every 5.3 script, `oml_lint` blocks the 5.4-only
-  local attributes `<const>` and `<close>`, and PC test results on 5.4 can differ from the controller in details of
-  number handling (unconfirmed). `python3 -I tools/luatools.py` shows what was found and its version.
+  password) and uses `<brew> install lua@5.4` (keg-only, found without PATH changes), which is Lua 5.4,
+  because Homebrew no longer has lua@5.3 and its `lua` is 5.5 (found on the first macOS run; design decision,
+  op. 2026-12-05): 5.4 accepts every 5.3 script, `oml_lint` blocks the 5.4-only local attributes `<const>` and
+  `<close>`, and PC test results on 5.4 can differ from the controller in details of number handling (unconfirmed).
+  `python3 -I tools/luatools.py` shows what was found and its version.
 - Nothing outside the folder Claude was started in changes without the user's explicit permission (design decision,
   op. 2026-12-05): the toolset clone, the skill copy in `~/.claude/skills`, the Lua cache of `luatools.py --fetch`,
   every program installation (Homebrew, apt, winget, a JDK, Lua) and every PATH or shell profile change. Ask for

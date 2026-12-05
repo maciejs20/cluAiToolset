@@ -2,6 +2,13 @@
 
 All notable changes of cluAiToolset. Format: Keep a Changelog; versions: SemVer.
 
+## [0.4.12] - 2026-12-05
+
+### Fixed
+
+- Lua on macOS: setup finds the keg-only Homebrew `lua@5.4` and skips Homebrew's `lua`, which is now Lua 5.5; the
+  install hint is `brew install lua@5.4`.
+
 ## [0.4.11] - 2026-12-05
 
 ### Changed

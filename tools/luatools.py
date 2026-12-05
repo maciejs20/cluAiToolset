@@ -1,15 +1,16 @@
 """luatools: finds Lua 5.3 binaries (lua, luac) on Linux, macOS and Windows; on macOS Lua 5.4 from Homebrew when
-there is no 5.3 (Homebrew no longer has lua@5.3, found on the first macOS run, op. 2026-12-05).
+there is no 5.3 (Homebrew no longer has lua@5.3 and its `lua` is 5.5, found on the first macOS run, op. 2026-12-05).
 
 Search order for each tool: environment variable (CLUAI_LUAC / CLUAI_LUA, full path), then the names
 luac5.3 / luac53 / luac (lua5.3 / lua53 / lua) on PATH and in the Homebrew keg-only directories of lua@5.3,
 accepted only when `-v` reports Lua 5.3. On Linux with apt-get, `fetch_debian()` can unpack the distribution
 packages into a cache directory without root.
-On macOS without a 5.3, lua5.4 / lua54 / lua (and luac) on PATH and in the Homebrew bin directories are taken when
-`-v` reports Lua 5.4; version() tells which one was found. 5.4 accepts every 5.3 script; the 5.4-only local
-attributes `<const>` and `<close>` are blocked by oml_lint.
-Install hints (see hint()): macOS `brew install lua` (Lua 5.4; Homebrew is required on macOS); Windows
-LuaBinaries 5.3 (luac53.exe, lua53.exe) on PATH;
+On macOS without a 5.3, lua5.4 / lua54 / lua (and luac) on PATH, in the Homebrew bin directories and in the
+keg-only directory of lua@5.4 are taken when `-v` reports Lua 5.4 (a Lua 5.5 `lua` is skipped); version() tells
+which one was found. 5.4 accepts every 5.3 script; the 5.4-only local attributes `<const>` and `<close>` are blocked
+by oml_lint.
+Install hints (see hint()): macOS `brew install lua@5.4` (Lua 5.4, keg-only, found without PATH changes; Homebrew is
+required on macOS); Windows LuaBinaries 5.3 (luac53.exe, lua53.exe) on PATH;
 Linux `apt install lua5.3` or `python3 -I tools/luatools.py --fetch`.
 Usage: python3 -I luatools.py [--fetch]   prints LUAC=<path> and LUA=<path> or a hint.
 """
@@ -28,6 +29,8 @@ BREW_PATHS = ('/opt/homebrew/bin/brew', '/usr/local/bin/brew')
 NAMES_54 = {'luac': ('luac5.4', 'luac54', 'luac'), 'lua': ('lua5.4', 'lua54', 'lua')}
 # where Homebrew links its formulas (Apple silicon and Intel prefixes), searched also when PATH lacks them
 BREW_BIN_DIRS = ('/opt/homebrew/bin', '/usr/local/bin')
+# Homebrew installs lua@5.4 keg-only too (its `lua` formula is 5.5): not linked into PATH, Apple silicon and Intel
+KEG_DIRS_54 = ('/opt/homebrew/opt/lua@5.4/bin', '/usr/local/opt/lua@5.4/bin')
 CACHE = os.path.join(os.path.expanduser('~'), '.cache', 'cluAiToolset', 'lua53')
 
 
@@ -74,8 +77,9 @@ def find(tool):
 
 
 def find_54(tool, env=None):
-    """Path of a Lua 5.4 'luac' or 'lua' on PATH, then in BREW_BIN_DIRS; None when there is none."""
-    for d in (None,) + BREW_BIN_DIRS:
+    """Path of a Lua 5.4 'luac' or 'lua' on PATH, then in BREW_BIN_DIRS and KEG_DIRS_54; a binary of another
+    version (e.g. Homebrew's Lua 5.5) is skipped; None when there is none."""
+    for d in (None,) + BREW_BIN_DIRS + KEG_DIRS_54:
         for name in NAMES_54[tool]:
             p = shutil.which(name, path=d)
             if p and version(p, env) == '5.4':
@@ -135,7 +139,7 @@ def brew_hint(formula, brew=None):
 def hint():
     """One-line install hint for Lua (5.3; 5.4 on macOS) for the current operating system."""
     if sys.platform == 'darwin':
-        return brew_hint('lua') + ' (Lua 5.4; Homebrew no longer has lua@5.3)'
+        return brew_hint('lua@5.4') + " (Lua 5.4, keg-only; Homebrew's lua is 5.5 and lua@5.3 is gone)"
     if os.name == 'nt':
         return ('Windows: Lua 5.3 Windows binaries (LuaBinaries, lua-5.3.6_Win64_bin.zip from '
                 'luabinaries.sourceforge.net); put lua53.exe and luac53.exe on PATH or set CLUAI_LUA/CLUAI_LUAC')

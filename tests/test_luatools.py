@@ -36,6 +36,15 @@ class FindTest(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
+    def test_macos_finds_keg_only_lua_54_when_path_has_lua_55(self):
+        fake_bin(self.bin, 'lua', 'Lua 5.5.0  Copyright')
+        keg54 = os.path.join(self.tmp, 'keg54')
+        os.makedirs(keg54)
+        p = fake_bin(keg54, 'lua5.4', 'Lua 5.4.8  Copyright')
+        with mock.patch.object(sys, 'platform', 'darwin'), mock.patch.object(luatools, 'BREW_BIN_DIRS', ()), \
+                mock.patch.object(luatools, 'KEG_DIRS_54', (keg54,)):
+            self.assertEqual(luatools.find('lua'), p)
+
     def test_finds_luac_on_path(self):
         p = fake_bin(self.bin, 'luac5.3', 'Lua 5.3.6  Copyright')
         self.assertEqual(luatools.find('luac'), p)
@@ -118,7 +127,7 @@ class HintTest(unittest.TestCase):
 
     def test_macos_hint_names_brew_formula(self):
         with mock.patch.object(sys, 'platform', 'darwin'):
-            self.assertIn('brew install lua ', luatools.hint())
+            self.assertIn('install lua@5.4', luatools.hint())
 
     def test_brew_outside_path_is_found_and_named_in_hint(self):
         tmp = fixture.tempdir(self)

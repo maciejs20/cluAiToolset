@@ -61,9 +61,9 @@ When the user asks to prepare a folder, or the toolset is not found:
 2. Check and, with a separate permission for each item, install: Python 3.10+, a Java development kit 11+ (`setup.py
    --check --om-home <OM>` checks the Java the generator will use: OM's bundled Java when it runs here and has the
    compiler, else a JDK on PATH, else Homebrew's keg-only openjdk), Lua 5.3 (`python3 -I
-   <toolset>/tools/luatools.py` reports it; macOS `<brew> install lua` (Lua 5.4, Homebrew has no lua@5.3; found
-   without PATH changes; macOS needs Homebrew, which the user installs because it asks for the administrator
-   password), Windows LuaBinaries 5.3 (`lua-5.3.6_Win64_bin.zip`), Linux the package manager or `luatools.py
+   <toolset>/tools/luatools.py` reports it; macOS `<brew> install lua@5.4` (Lua 5.4, keg-only, found without
+   PATH changes; Homebrew's `lua` is 5.5, lua@5.3 is gone; macOS needs Homebrew, which the user installs because it
+   asks for the administrator password), Windows LuaBinaries 5.3 (`lua-5.3.6_Win64_bin.zip`), Linux the package manager or `luatools.py
    --fetch`).
 3. Find the Object Manager installation (search the usual program locations; on macOS the `.app` bundle). Ask the
    user only if it cannot be found. Remember the path for the session (`OM_HOME`).
