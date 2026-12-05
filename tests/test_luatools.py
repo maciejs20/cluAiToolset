@@ -1,8 +1,10 @@
 """Tests of tools/luatools.py (finding Lua 5.3 binaries) with fake executables in temporary directories.
 Run: python3 -I -m unittest discover -s tests -t ."""
+import io
 import os
 import stat
 import sys
+import zipfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -35,7 +37,7 @@ class FindTest(unittest.TestCase):
                         # the real Homebrew directories of the machine running the tests stay out of every test
                         mock.patch.object(luatools, 'BREW_BIN_DIRS', ()),
                         mock.patch.object(luatools, 'KEG_DIRS_54', ()),
-                        mock.patch.object(luatools, 'CACHE', os.path.join(self.tmp, 'cache'))):
+                        mock.patch.object(luatools, 'LOCAL_LUA', os.path.join(self.tmp, 'cache'))):
             patcher.start()
             self.addCleanup(patcher.stop)
 
@@ -97,6 +99,71 @@ class FindTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {'CLUAI_LUA': bad}):
             self.assertIsNone(luatools.find('lua'))
 
+    def test_local_lua_is_searched_before_path(self):
+        local = os.path.join(self.tmp, 'cache', 'bin')
+        os.makedirs(local)
+        want = fake_bin(local, 'luac5.3', 'Lua 5.3.6')
+        fake_bin(self.bin, 'luac5.3', 'Lua 5.3.6')
+        self.assertEqual(luatools.find('luac'), want)
+
+    def test_local_lua_finds_the_unpacked_debian_layout(self):
+        local = os.path.join(self.tmp, 'cache', 'usr', 'bin')
+        os.makedirs(local)
+        want = fake_bin(local, 'lua5.3', 'Lua 5.3.6')
+        self.assertEqual(luatools.find('lua'), want)
+
+
+class FetchWindowsTest(unittest.TestCase):
+    """fetch_windows with a fake opener: no network."""
+
+    def setUp(self):
+        self.tmp = fixture.tempdir(self)
+        self.local = os.path.join(self.tmp, 'lua')
+        patcher = mock.patch.object(luatools, 'LOCAL_LUA', self.local)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def opener(self, names):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, 'w') as z:
+            for n in names:
+                z.writestr(n, 'x-' + n)
+        data = buf.getvalue()
+        calls = []
+
+        def open_(url, timeout=None):
+            calls.append((url, timeout))
+            return io.BytesIO(data)
+        open_.calls = calls
+        return open_
+
+    def test_extracts_the_three_files_into_local_lua(self):
+        op = self.opener(['lua53.exe', 'luac53.exe', 'lua53.dll', 'wlua53.exe'])
+        luatools.fetch_windows(opener=op)
+        self.assertEqual(sorted(os.listdir(self.local)), ['lua53.dll', 'lua53.exe', 'luac53.exe'])
+        self.assertEqual(Path(self.local, 'lua53.exe').read_text(encoding='utf-8'), 'x-lua53.exe')
+        self.assertEqual(op.calls, [(luatools.WIN_ZIP_URL, luatools.FETCH_TIMEOUT_S)])
+
+    def test_zip_without_a_file_is_an_error(self):
+        with self.assertRaisesRegex(RuntimeError, 'lacks luac53.exe'):
+            luatools.fetch_windows(opener=self.opener(['lua53.exe', 'lua53.dll']))
+
+    def test_download_failure_is_an_error(self):
+        def failing(url, timeout=None):
+            raise OSError('offline')
+        with self.assertRaisesRegex(RuntimeError, 'download from .* failed: offline'):
+            luatools.fetch_windows(opener=failing)
+
+    def test_fetch_on_macos_names_brew_and_downloads_nothing(self):
+        with mock.patch.object(sys, 'platform', 'darwin'), self.assertRaisesRegex(RuntimeError, 'lua@5.4'):
+            luatools.fetch()
+
+    def test_fetch_on_windows_uses_the_zip(self):
+        with mock.patch.object(luatools.os, 'name', 'nt'), mock.patch.object(sys, 'platform', 'win32'), \
+                mock.patch.object(luatools, 'fetch_windows') as fw:
+            luatools.fetch()
+        fw.assert_called_once_with()
+
 
 class RunEnvTest(unittest.TestCase):
     def setUp(self):
@@ -105,7 +172,7 @@ class RunEnvTest(unittest.TestCase):
         os.makedirs(libdir)
         open(os.path.join(libdir, 'liblua5.3.so.0'), 'w').close()
         self.libdir = libdir
-        patcher = mock.patch.object(luatools, 'CACHE', self.tmp)
+        patcher = mock.patch.object(luatools, 'LOCAL_LUA', self.tmp)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -117,20 +184,20 @@ class RunEnvTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {'LD_LIBRARY_PATH': ''}, clear=True):
             self.assertEqual(luatools.run_env()['LD_LIBRARY_PATH'], self.libdir)
 
-    def test_keeps_existing_entries_after_cache_dir(self):
+    def test_keeps_existing_entries_after_local_dir(self):
         with mock.patch.dict(os.environ, {'LD_LIBRARY_PATH': '/a' + os.pathsep + '/b'}, clear=True):
             self.assertEqual(luatools.run_env()['LD_LIBRARY_PATH'], os.pathsep.join([self.libdir, '/a', '/b']))
 
     def test_without_cached_library_the_variable_is_untouched(self):
-        with mock.patch.object(luatools, 'CACHE', os.path.join(self.tmp, 'nothing')):
+        with mock.patch.object(luatools, 'LOCAL_LUA', os.path.join(self.tmp, 'nothing')):
             with mock.patch.dict(os.environ, {}, clear=True):
                 self.assertNotIn('LD_LIBRARY_PATH', luatools.run_env())
 
 
 class HintTest(unittest.TestCase):
-    def test_windows_hint_names_luabinaries(self):
+    def test_windows_hint_names_fetch_into_local_lua(self):
         with mock.patch.object(luatools.os, 'name', 'nt'), mock.patch.object(sys, 'platform', 'win32'):
-            self.assertIn('LuaBinaries', luatools.hint())
+            self.assertIn('LuaBinaries 5.3.6 into <toolset>/.local/lua', luatools.hint())
 
     def test_macos_hint_names_brew_formula(self):
         with mock.patch.object(sys, 'platform', 'darwin'):

@@ -10,3 +10,4 @@ __pycache__/
 *.pyc
 # Synology NAS metadata
 @eaDir/
+.local/
