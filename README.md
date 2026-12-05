@@ -46,8 +46,7 @@ Homebrew za Twoją zgodą.
 
 Skill rozwijam w systemie Linux i tam jest najlepiej sprawdzony. Na Macu go testuję: zainstalowałem go
 i zbudowałem nim pliki projektu (Object Manager 1.14.1). Windows jest sprawdzony najsłabiej: skill tylko
-zainstalowałem (Object Manager 1.14.0). Żadnego pliku przygotowanego na Macu ani w Windows nie wysłałem jeszcze
-do sterowników.
+zainstalowałem (Object Manager 1.14.0).
 
 ## Jak to wygląda na co dzień
 
