@@ -54,3 +54,26 @@ class ToolsUseItTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+@unittest.skipUnless(hasattr(__import__('tokenize'), 'FSTRING_START'), 'f-string tokens need Python 3.12+')
+class FstringSyntaxTest(unittest.TestCase):
+    def test_no_backslash_or_same_quote_inside_fstring_expressions(self):
+        # Python 3.10 and 3.11 refuse both inside an f-string expression; seen on macOS with 3.9 (ompedit.py)
+        import tokenize
+        found = []
+        for path in sorted(Path(fixture.ROOT).glob('tools/*.py')) + sorted(Path(fixture.ROOT).glob('scripts/*.py')):
+            depth, quotes = 0, []
+            with open(path, encoding='utf-8') as f:
+                for tok in tokenize.generate_tokens(f.readline):
+                    if tok.type == tokenize.FSTRING_START:
+                        depth += 1
+                        quotes.append(tok.string[-1])
+                    elif tok.type == tokenize.FSTRING_END:
+                        depth -= 1
+                        quotes.pop()
+                    elif depth and tok.type == tokenize.STRING:
+                        body = tok.string.lstrip('rbuRBU')
+                        if '\\' in tok.string or body[0] == quotes[-1]:
+                            found.append(f'{path.name}:{tok.start[0]}')
+        self.assertEqual(found, [])

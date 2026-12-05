@@ -404,8 +404,10 @@ def add_timer(project_dir, clu_name, name, time_ms, mode, tech=None, seed=None):
     open_start, open_end = node[0] + child.start(), node[0] + child.end()
     close = None if child.group(1) else omplib.element_span(text1, open_start, 'children') - len('</children>')
     i = omplib._indent_of(text1, open_start) + '  '
+    # computed outside the f-string: a backslash inside an f-string expression needs Python 3.12
+    parent = re.match(r'<TreeObject id=.(\d+)', text1[node[0]:]).group(1)
     tree = (f'{i}<TreeObject id="{nxt}">\n{i}  <name>{name}</name>\n'
-            f'{i}  <parent reference="{re.match(r"<TreeObject id=.(\d+)", text1[node[0]:]).group(1)}"/>\n'
+            f'{i}  <parent reference="{parent}"/>\n'
             f'{i}  <children id="{nxt + 1}"/>\n{i}  <type>HARDWARE_PERIPHERY</type>\n{i}  <id>{oid}</id>\n'
             f'{i}  <specificObject class="HardwarePeripheryCLU" reference="{xid}"/>\n{i}  <selected>false</selected>\n'
             f'{i}  <link>false</link>\n{i}  <removedLink>false</removedLink>\n{i}  <isDirty>false</isDirty>\n'

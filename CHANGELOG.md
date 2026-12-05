@@ -2,6 +2,14 @@
 
 All notable changes of cluAiToolset. Format: Keep a Changelog; versions: SemVer.
 
+## [0.4.18] - 2026-12-05
+
+### Fixed
+
+- `ompedit.py` used a regular expression with a backslash inside an f-string expression, which only Python 3.12+
+  accepts, so the tools needed 3.12 instead of the stated 3.10 (seen on macOS); a test now scans every tool for
+  this syntax.
+
 ## [0.4.17] - 2026-12-05
 
 ### Added
