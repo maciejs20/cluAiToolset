@@ -17,11 +17,12 @@ packages) is your job and stays hidden from them.
   for them.
 - Never ask the user to run a command, edit a file or install something by hand. When software is missing, ask for
   permission and install it yourself.
-- Nothing outside the folder Claude was started in changes without the user's explicit permission (design decision,
-  op. 2026-12-05): the toolset clone, the skill copy in `~/.claude/skills`, the Lua cache of `luatools.py --fetch`,
-  every program installation (Homebrew, apt, winget, a JDK, Lua) and every PATH or shell profile change. Ask for
-  each one separately with the question tool, naming what is installed or written and where; until then run only
-  checks (`setup.py --check`, `luatools.py`). Homebrew is often outside PATH on macOS: `setup.py` finds it in
+- Everything the toolset installs lives inside the folder Claude was started in, the house folder (design decision,
+  op. 2026-12-05): the clone in `./cluAiToolset/` and the downloaded tools (Lua) in `./cluAiToolset/.local/`. Never
+  change PATH or a shell profile. Two things outside that folder need the user's explicit permission, asked
+  separately with the question tool, naming what is written and where: the global skill copy in `~/.claude/skills`
+  (Windows `%USERPROFILE%\.claude\skills`) and every system-wide install (Homebrew, apt, winget, a JDK). Until then
+  run only checks (`setup.py --check`, `luatools.py`). Homebrew is often outside PATH on macOS: `setup.py` finds it in
   `/opt/homebrew/bin` and `/usr/local/bin` and names its full path in the install hints; use that path instead of
   changing PATH.
 - The only things the user does: Object Manager steps that the tools cannot do (open the project file, add a new
@@ -48,15 +49,23 @@ packages) is your job and stays hidden from them.
 
 ## Where the toolset is
 
-An installed copy of this skill names the toolset path in a line starting "Installed copy:" and in
-`toolset-path.txt` next to it; use that first, then the real path of this file (in the repository it lives in
-`<toolset>/skills/grenton-clu/`), then the environment variable `CLUAI_HOME`. Documentation: `<toolset>/docs/`;
-tools: `<toolset>/tools/`.
+Look in this order and take the first that holds a toolset (a folder with `tools/setup.py`):
 
-The same line (and `python-path.txt` next to it) gives "Python: <full path>": the interpreter to run every tool with.
+1. `./cluAiToolset` of the folder Claude was started in (the current house folder). One global skill copy may serve
+   several house folders, so this comes first.
+2. The path in the line starting "Installed copy:" of an installed copy of this skill, and in `toolset-path.txt` next
+   to it; then the real path of this file (in the repository it lives in `<toolset>/skills/grenton-clu/`).
+3. The environment variable `CLUAI_HOME` (a toolset cloned anywhere, installed by hand).
+
+`python3 -I <toolset>/tools/setup.py --where [<house folder>]` prints the result of that search. Documentation:
+`<toolset>/docs/`; tools: `<toolset>/tools/`.
+
+The "Installed copy:" line (and `python-path.txt` next to it) gives "Python: <full path>": the interpreter to run every
+tool with.
 Use that path, never `python3` from PATH or `command -v`: on macOS `python3` is the system Python 3.9, and the tools
 need 3.10 or newer (they refuse with "needs Python 3.10 or newer" otherwise). Without that line, run
-`python3 -I <toolset>/tools/setup.py` once; it names the interpreter to use.
+`python3 -I <toolset>/tools/setup.py` once; it names the interpreter to use. The same line gives "Object Manager:
+<dir>" (also in `om-home.txt`): pass it as `--om-home`.
 
 ## Quick reference
 
@@ -97,8 +106,11 @@ syntax is in each tool's docstring):
 - `compare_user_lua.py [--diff] [--om <om.lua>] <deployed user.lua|dir> <generated file|dir>`: per function SAME,
   DIFFERS, ONLY_DEPLOYED, ONLY_PACKAGE.
 - `clu_log.py <address> <seconds> <out file> [--port 23]`: reads the log stream (read only, needs the user's consent).
-- `setup.py --check [--om-home <OM dir>]`: reports what is missing (skill copy, Python, Java, Lua); changes nothing.
-- `luatools.py [--fetch]`: prints `LUAC=<path>` and `LUA=<path>` or an install hint.
+- `setup.py --check [--om-home <OM dir>]`: finds Object Manager itself when `--om-home` and `OM_HOME` are absent and
+  reports what is missing (skill copy, Python, Java, Lua); changes nothing. `--fetch-lua` downloads Lua into
+  `<toolset>/.local/lua/`; `--where [<house folder>]` prints the toolset path.
+- `luatools.py [--fetch]`: prints `LUAC=<path>` and `LUA=<path>` or an install hint; `--fetch` downloads into
+  `<toolset>/.local/lua/` (Windows, Debian/Ubuntu).
 
 Manifest, every key (`02-project-package.md`, "Building a new package"; all but `base`, `output`, `version` optional):
 
@@ -166,27 +178,28 @@ Where to read (one section by heading):
 
 ## Setting up a house folder (first run, or when tools fail)
 
-The toolset lives outside the house folder (never clone it into the house folder). When `python3` is older than
-3.10 (macOS ships 3.9), `setup.py` names a newer interpreter it found (Homebrew, python.org); run every tool with
-that path instead of `python3` (design decision, op. 2026-12-05).
+The toolset lives in the house folder as `./cluAiToolset` and everything downloaded for it in
+`./cluAiToolset/.local/` (design decision, op. 2026-12-05); `cluAiToolset/` changes only by updating it (`git pull`,
+then `setup.py`). When `python3` is older than 3.10 (macOS ships 3.9), `setup.py` names a newer interpreter it found
+(Homebrew, python.org); run every tool with that path instead of `python3` (design decision, op. 2026-12-05).
 
 When the user asks to prepare a folder, or the toolset is not found:
 
-1. If the toolset is missing, ask permission to clone the repository the user named into a stable place (for
-   example `~/cluAiToolset`); then run `python3 -I <toolset>/tools/setup.py --check` (on Windows `py -3`), report
-   what is missing and ask permission before `setup.py` without `--check`, which installs the skill copy
-   in `~/.claude/skills/grenton-clu` (on Windows `%USERPROFILE%\.claude\skills\grenton-clu`) with the toolset path
-   written in and checks Java and Lua; `--check` only checks. The README tells Claude the same, because the user's
-   first prompt arrives before this skill exists.
-2. Check and, with a separate permission for each item, install: Python 3.10+, a Java development kit 11+ (`setup.py
-   --check --om-home <OM>` checks the Java the generator will use: OM's bundled Java when it runs here and has the
-   compiler, else a JDK on PATH, else Homebrew's keg-only openjdk), Lua 5.3 (`python3 -I
-   <toolset>/tools/luatools.py` reports it; macOS `<brew> install lua@5.4` (Lua 5.4, keg-only, found without
-   PATH changes; Homebrew's `lua` is 5.5, lua@5.3 is gone; macOS needs Homebrew, which the user installs because it
-   asks for the administrator password), Windows LuaBinaries 5.3 (`lua-5.3.6_Win64_bin.zip`), Linux the package manager or `luatools.py
-   --fetch`).
-3. Find the Object Manager installation (search the usual program locations; on macOS the `.app` bundle). Ask the
-   user only if it cannot be found. Remember the path for the session (`OM_HOME`).
+1. If the toolset is missing, clone the repository the user named into `./cluAiToolset` (inside the house folder, so
+   no question is needed); then run `python3 -I <toolset>/tools/setup.py --check` (on Windows `py -3`) and report
+   what is missing. Ask permission before `setup.py` without `--check`: it copies this skill into
+   `~/.claude/skills/grenton-clu` (on Windows `%USERPROFILE%\.claude\skills\grenton-clu`), which is outside the house
+   folder, writes the toolset, Python and Object Manager paths in, and checks Java and Lua. The README tells Claude
+   the same, because the user's first prompt arrives before this skill exists.
+2. Check Python 3.10+, a Java development kit 11+ (`setup.py --check` checks the Java the generator will use: OM's
+   bundled Java when it runs here and has the compiler, else a JDK on PATH, else Homebrew's keg-only openjdk) and
+   Lua 5.3 (`python3 -I <toolset>/tools/luatools.py` reports it). Lua on Windows and Debian/Ubuntu is downloaded into
+   `.local/lua/` with `setup.py --fetch-lua` (inside the house folder, no question needed). macOS needs
+   `<brew> install lua@5.4` (Lua 5.4, keg-only, found without PATH changes; Homebrew's `lua` is 5.5, lua@5.3 is
+   gone; Homebrew is installed by the user because it asks for the administrator password). Every system-wide
+   install (Homebrew, a JDK, apt) needs a separate permission.
+3. `setup.py` finds the Object Manager installation itself (usual program locations, the newest version; on macOS the
+   `.app` bundle). Ask the user only if it reports "not found".
 4. The house folder is the directory you were started in (no fixed path). Create `working/<project>/` there for
    each project, where `<project>` is the package name without version (for example `projekt` for production and
    `test` for a test installation), so a test and a production project never share files (op. 2026-12-04). A
@@ -195,8 +208,7 @@ When the user asks to prepare a folder, or the toolset is not found:
    project a task is about when it is not clear. Everything outside `working/` is read only.
    Copy `<toolset>/templates/house-CLAUDE.md` to `CLAUDE.md` in the house folder when there is none; when one
    exists, ask the user before adding the template's rules to it. Work files (sources, manifest, tests, generated Lua)
-   go into a
-   temporary directory outside the house folder.
+   go into a temporary directory outside the house folder.
 5. Run `python3 -I <toolset>/scripts/check.py`; it must end with `check: passed`.
 6. Tell the user in two sentences that the folder is ready and what they can ask for.
 

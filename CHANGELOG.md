@@ -2,6 +2,52 @@
 
 All notable changes of cluAiToolset. Format: Keep a Changelog; versions: SemVer.
 
+## [0.5.0] - 2026-12-05
+
+Design change (operator decision, 2026-12-05): everything the toolset installs lives inside the folder the user
+chose (the house folder), found on the first Windows run, where Claude had cloned into the house folder anyway,
+installed Lua to the user profile, changed PATH, and `setup.py` took a Java 8 runtime from PATH instead of the Java
+bundled with Object Manager.
+
+### Changed
+
+- New layout: the clone is `<house>/cluAiToolset/` and everything downloaded for the tools goes to
+  `<house>/cluAiToolset/.local/` (git-ignored). Nothing changes PATH or a shell profile. Only two things outside the
+  house folder remain, each needing the user's consent: the global skill copy in `~/.claude/skills` and
+  system-wide installs (Homebrew, a JDK, apt, winget; Lua 5.4 from Homebrew on macOS is the one Lua install outside
+  the folder).
+- `luatools.py` searches `CLUAI_LUAC` / `CLUAI_LUA`, then `<toolset>/.local/lua/` (also `bin/` and `usr/bin/`), then
+  PATH and the known directories as before. The Linux download from the distribution packages now unpacks into
+  `.local/lua/` instead of `~/.cache/cluAiToolset/lua53`; a Lua fetched there before 0.5.0 is not found any more, run
+  `luatools.py --fetch` again.
+- `setup.py` finds Object Manager itself when `--om-home` and `OM_HOME` are not given (Windows: Program Files,
+  Program Files (x86), Desktop, Downloads; macOS: `/Applications`, `~/Applications`; Linux: home, `~/Desktop`,
+  `~/Pulpit`; the folder and one or two levels below it; the newest version wins), and its Java check then uses that
+  Object Manager's Java. The path is written to `om-home.txt` next to the installed skill and into the "Installed
+  copy:" line.
+- The skill looks for the toolset first as `./cluAiToolset` of the folder Claude was started in, then the
+  "Installed copy:" path or `toolset-path.txt`, then `CLUAI_HOME`, so one global skill copy serves several house
+  folders. The old global skill copy needs no change; it is not removed or touched.
+- `templates/house-CLAUDE.md`, `SKILL.md` and `docs/07-workflow.md` drop the separate question for the clone and the
+  PATH rules; they keep the question before the global skill copy, any system-wide install and any connection to a
+  controller.
+
+### Added
+
+- `luatools.py --fetch` and `setup.py --fetch-lua` download the LuaBinaries 5.3.6 Windows zip
+  (`lua-5.3.6_Win64_bin.zip` from SourceForge, plain `urllib`) into `.local/lua/` and extract `lua53.exe`,
+  `luac53.exe` and `lua53.dll`. Checked once with a real download on Linux (347700 bytes, the four expected files);
+  the tests use a fake download and no network. macOS has no download and names the Homebrew command.
+- `setup.py --where [<house folder>]` prints the toolset found in the order above.
+- A manual install mode for advanced users (toolset cloned anywhere, system-wide Lua and JDK, `CLUAI_HOME`,
+  `CLUAI_LUA`, `CLUAI_LUAC`, `OM_HOME`) works with the same tools and is described in `README.md` and
+  `docs/07-workflow.md`.
+
+### Documentation
+
+- `README.md` (Polish) describes the new layout and has the sections "Bezpieczeństwo" and "Instalacja ręczna (dla
+  zaawansowanych)".
+
 ## [0.4.19] - 2026-12-05
 
 ### Added

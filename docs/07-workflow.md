@@ -10,27 +10,43 @@ reported as not done; nothing is "probably fine".
 - A Java development kit 11 or newer for the generator check. The runner uses the Java bundled with Object Manager
   when it runs on this system and has the compiler module (a Windows build of OM only on Windows), otherwise a JDK
   on PATH, else Homebrew's keg-only openjdk (`/opt/homebrew/opt/openjdk/bin`, `/usr/local/opt/openjdk/bin`) (tested
-  with Java 25). `python3 -I tools/setup.py --check --om-home <OM>` checks exactly that Java.
-- An Object Manager installation (the version that will send the configuration; tested with OM 1.13.1). Pass its
-  directory as `--om-home` or set `OM_HOME`.
-- Lua 5.3 (`luac` and `lua`) for syntax checks and PC tests, installed only with the user's permission: Linux `apt
-  install lua5.3` or `python3 -I tools/luatools.py --fetch`, Windows LuaBinaries 5.3 (`luac53.exe`, `lua53.exe`) on
-  PATH or `CLUAI_LUAC`/`CLUAI_LUA`. macOS needs Homebrew (installed by the user, it asks for the administrator
-  password) and uses `<brew> install lua@5.4` (keg-only, found without PATH changes), which is Lua 5.4,
+  with Java 25). `python3 -I tools/setup.py --check` finds the Object Manager itself (see below) and checks exactly
+  that Java; `--om-home <OM>` overrides.
+- An Object Manager installation (the version that will send the configuration; tested with OM 1.13.1; OM 1.14.0 with
+  its bundled Java works). `setup.py` looks for it when `--om-home` and `OM_HOME` are not given: Windows Program Files,
+  Program Files (x86), Desktop and Downloads; macOS `/Applications` and `~/Applications`; Linux the home folder,
+  `~/Desktop` and `~/Pulpit`, in each place and one or two folders below it; the newest version wins. The result is
+  written to `om-home.txt` next to the installed skill and into its "Installed copy:" line.
+- Lua 5.3 (`luac` and `lua`) for syntax checks and PC tests. `luatools.py` searches in this order: `CLUAI_LUAC` /
+  `CLUAI_LUA`, then `<toolset>/.local/lua/` (also its `bin/` and `usr/bin/`), then PATH and the known directories
+  (Homebrew, keg-only). `python3 -I tools/luatools.py --fetch` (or `setup.py --fetch-lua`) downloads into
+  `.local/lua/` without administrator rights and without a PATH change: on Windows the LuaBinaries 5.3.6 zip
+  (`lua-5.3.6_Win64_bin.zip` from SourceForge; `lua53.exe`, `luac53.exe`, `lua53.dll`), on Debian/Ubuntu the
+  `lua5.3` packages unpacked there. macOS has no download: it needs Homebrew (installed by the user, it asks for the
+  administrator password) and `<brew> install lua@5.4` (keg-only, found without PATH changes), which is Lua 5.4,
   because Homebrew no longer has lua@5.3 and its `lua` is 5.5 (found on the first macOS run; design decision,
   op. 2026-12-05): 5.4 accepts every 5.3 script, `oml_lint` blocks the 5.4-only local attributes `<const>` and
   `<close>`, and PC test results on 5.4 can differ from the controller in details of number handling (unconfirmed).
+  This system install is the one exception to the rule below and needs the user's consent.
   `python3 -I tools/luatools.py` shows what was found and its version.
-- Nothing outside the folder Claude was started in changes without the user's explicit permission (design decision,
-  op. 2026-12-05): the toolset clone, the skill copy in `~/.claude/skills`, the Lua cache of `luatools.py --fetch`,
-  every program installation (Homebrew, apt, winget, a JDK, Lua) and every PATH or shell profile change. Ask for
-  each one separately with the question tool, naming what is installed or written and where; until then run only
-  checks (`setup.py --check`, `luatools.py`). Homebrew is often outside PATH on macOS: `setup.py` finds it in
-  `/opt/homebrew/bin` and `/usr/local/bin` and names its full path in the install hints; use that path instead of
-  changing PATH.
+- Two install modes (design decision, op. 2026-12-05). Automatic, for a user who only talks to Claude: everything the
+  toolset installs lives inside the house folder: the clone in `<house>/cluAiToolset/` and the downloaded tools in
+  `<house>/cluAiToolset/.local/`. Nothing changes PATH or a shell profile; the tools find their binaries through the
+  search order above. Manual, for an advanced user: the toolset is cloned anywhere (for example `~/cluAiToolset`),
+  Lua and a JDK are installed system-wide with the system package manager (or Lua 5.3 LuaBinaries on PATH), and the
+  tools are pointed at them through PATH, `CLUAI_LUA` / `CLUAI_LUAC`, `OM_HOME` and `CLUAI_HOME`; such a toolset has
+  no `.local` unless `--fetch-lua` is used. Both modes work with the same tools.
+- Everything the toolset installs lives inside the house folder, the directory Claude was started in (design
+  decision, op. 2026-12-05). The exceptions need the user's explicit consent, asked separately for each: the skill
+  copy in `~/.claude/skills/grenton-clu` (one global copy may serve several house folders; it finds the toolset as
+  `./cluAiToolset` of the current house folder first) and every system-wide install (Homebrew, a JDK, apt, winget).
+  Until then run only checks (`setup.py --check`, `luatools.py`). Homebrew is often outside PATH on macOS: `setup.py`
+  finds it in `/opt/homebrew/bin` and `/usr/local/bin` and names its full path in the install hints; use that path
+  instead of changing PATH.
 - The house folder has a `CLAUDE.md` copied from `templates/house-CLAUDE.md` at set-up; it names this toolset by
   its repository address, never by a path on one computer (design decision, op. 2026-12-04).
-- The house folder is the directory Claude was started in; no path is fixed. The toolset writes only into
+- The house folder is the directory Claude was started in; no path is fixed. `cluAiToolset/` in it is the toolset and
+  changes only by updating it (`git pull`, then `setup.py`). Project work writes only into
   `working/<project>/`, one folder per project, created when missing; `<project>` is the package name without
   version (for example `projekt` for production, `test` for a test installation), so a test and a production
   project never share files (design decision, op. 2026-12-04). A project folder holds exactly two kinds of files and

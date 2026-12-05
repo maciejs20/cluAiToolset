@@ -21,7 +21,8 @@ SKILL = Path(fixture.ROOT, 'skills', 'grenton-clu', 'SKILL.md')
 REQUIRED = [
     ('macOS uses Lua 5.4 from Homebrew', '07-workflow.md', r'Homebrew no longer has lua@5\.3'),
     ('nothing outside the house folder without permission', '07-workflow.md',
-     r"Nothing outside the folder Claude was started in changes without the user's explicit permission"),
+     r"Everything the toolset installs lives inside the house folder"),
+    ('two install modes', '07-workflow.md', r'Two install modes \(design decision'),
     ('handover lists controller serials', '07-workflow.md', r'serial numbers Object Manager shows must match'),
     ('assignment takes rest of line', '03-oml-generator.md', r'takes the rest of the line'),
     ('no -> in comments', '03-oml-generator.md', r'No `->` in any comment'),

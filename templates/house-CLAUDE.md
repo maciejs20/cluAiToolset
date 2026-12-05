@@ -5,12 +5,15 @@ https://github.com/maciejs20/cluAiToolset (skill `grenton-clu`, documentation in
 
 ## Toolset
 
-- Use the installed skill `grenton-clu`; it names where the toolset is on this computer. When the skill or the
-  toolset is missing, ask the user's permission, then clone https://github.com/maciejs20/cluAiToolset into a stable
-  place outside this folder and run its `tools/setup.py`, as its README describes.
-- Nothing outside this folder changes without the user's explicit permission, asked separately for each item: the
-  toolset clone, the skill copy, every program installation (Homebrew, a JDK, Lua) and every PATH change. This file
-  never names a path on a particular computer.
+- Use the installed skill `grenton-clu`. The toolset is `cluAiToolset/` in this folder; when it is missing, clone
+  https://github.com/maciejs20/cluAiToolset there (no question needed, it is inside this folder) and run its
+  `tools/setup.py`, as its README describes.
+- `cluAiToolset/` (also its `.local/` folder with downloaded tools) is the toolset: change it only by updating it
+  (`git pull`, then `setup.py`). Project work writes only into `working/<project>/`; everything else stays read
+  only. This file never names a path on a particular computer.
+- Ask the user first, separately for each item, before the global skill copy in `~/.claude/skills`, any system-wide
+  install (Homebrew, a JDK, a package manager) and any connection to a controller. Never change PATH or a shell
+  profile.
 - Follow the skill and `docs/07-workflow.md` for every change; the rules there take precedence over habits.
 
 ## Language
@@ -25,8 +28,9 @@ https://github.com/maciejs20/cluAiToolset (skill `grenton-clu`, documentation in
 - A project folder holds only its `CHANGELOG.md` and the versioned packages `<project>-<x.y.z>.omp`, no
   subfolders. A test and a production project never share a folder; a change of one does not touch the other.
 - When it is not clear which project a task is about, ask before starting.
-- Everything outside `working/` (the user's `.omp` files, backups, diagnostic packs, archives) is read only: never
-  change, overwrite, move or delete it. The only exception is this `CLAUDE.md`, changed on the user's order.
+- Everything outside `working/` (the user's `.omp` files, backups, diagnostic packs, archives, `cluAiToolset/`) is
+  read only: never change, overwrite, move or delete it. The exceptions are this `CLAUDE.md`, changed on the user's
+  order, and `cluAiToolset/`, changed only by updating it.
 - Temporary files go into the session scratch directory, never into this folder.
 
 ## Versions

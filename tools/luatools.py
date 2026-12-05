@@ -194,7 +194,8 @@ def hint():
         return brew_hint('lua@5.4') + " (Lua 5.4, keg-only; Homebrew's lua is 5.5 and lua@5.3 is gone)"
     if os.name == 'nt':
         return 'Windows: python -I tools/luatools.py --fetch downloads LuaBinaries 5.3.6 into <toolset>/.local/lua/'
-    return 'Linux: python3 -I tools/luatools.py --fetch (Debian/Ubuntu, into <toolset>/.local/lua/) or apt install lua5.3'
+    return ('Linux: python3 -I tools/luatools.py --fetch (Debian/Ubuntu, into <toolset>/.local/lua/) '
+            'or apt install lua5.3')
 
 
 def main(argv):
