@@ -1,10 +1,21 @@
 # cluAiToolset
 
-Zmieniaj działanie swojego systemu SmartHome Grenton, rozmawiając z Claude. Mówisz zwykłymi słowami, co ma
-działać inaczej, a Claude przygotowuje nowy plik projektu dla Object Managera. Ty tylko otwierasz ten plik
-i wysyłasz konfigurację do sterowników.
+Mam w domu system Grenton. Logika siedzi w skryptach Lua w Object Managerze i od jakiegoś czasu piszę je z Claude.
+Na początku szło opornie. Claude znał Lua, ale nie znał Grentona. Wymyślał polecenia, których Object Manager nie
+przetłumaczy, a błędy wychodziły dopiero przy wysyłaniu albo na sterowniku. Do tego wszystko przeklejałem ręcznie
+między czatem a Object Managerem.
 
-Nie musisz programować ani wpisywać żadnych poleceń.
+Zacząłem więc badać, jak to naprawdę działa: jak Object Manager tłumaczy skrypty, co sterownik robi przy starcie,
+czego nie wolno ruszać. Potem doszły narzędzia. Claude sam otwiera plik projektu, zmienia skrypty i cechy, a każdą
+zmianę przepuszcza przez prawdziwy generator z Object Managera, zanim mi ją odda.
+
+Dziś wygląda to tak. Piszę zwyczajnie, co ma działać inaczej, np. „gniazdko TV ma się wyłączać od 23:30”. Claude
+dopytuje, jeśli czegoś nie wie, i oddaje nowy plik projektu z kolejnym numerem wersji. Otwieram go w Object
+Managerze i klikam „Wyślij wszystko”. Mój plik zostaje nietknięty, więc zawsze mogę wrócić do poprzedniego.
+
+Od dłuższego czasu używam tego produkcyjnie w swoim domu. Zamiast pisać i poprawiać skrypty ręcznie, robię to tym
+skillem. Działa stabilnie i bez problemów, ale to nadal projekt rozwojowy. Myślę, że osobom, które nie znają dobrze
+ekosystemu Grenton, może bardzo pomóc.
 
 > **Uwaga.** Narzędzia są na etapie testów i mogą zawierać błędy. Przygotowują konfigurację, którą wysyłasz do
 > sterowników Twojego systemu SmartHome Grenton, a błąd w niej może sprawić, że światło, ogrzewanie albo rolety
