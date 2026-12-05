@@ -13,7 +13,7 @@ reported as not done; nothing is "probably fine".
   with Java 25). `python3 -I tools/setup.py --check` finds the Object Manager itself (see below) and checks exactly
   that Java; `--om-home <OM>` overrides.
 - An Object Manager installation (the version that will send the configuration; tested with OM 1.13.1; OM 1.14.0 with
-  its bundled Java works; on macOS OM 1.14.1 was used to build files, none of them sent to controllers yet). `setup.py` looks for it when `--om-home` and `OM_HOME` are not given: Windows Program Files,
+  its bundled Java works; on macOS OM 1.14.1 was used to build files). `setup.py` looks for it when `--om-home` and `OM_HOME` are not given: Windows Program Files,
   Program Files (x86), Desktop and Downloads; macOS `/Applications`, `~/Applications`, Desktop and Downloads; Linux the
   home folder, `~/Desktop` and `~/Pulpit`, in each place and up to three levels below it; the newest version wins and
   every other hit is printed, so Claude can ask which one sends the configuration. The result is written to
