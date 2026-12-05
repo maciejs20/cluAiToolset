@@ -66,9 +66,9 @@ wiadomo, która wersja na nim działa.
   Jeśli Object Manager pokazuje inne numery, proponuje przypisać znalezione sterowniki do innych albo pyta
   o klucz, kliknij „Anuluj”. Oznacza to, że otwarty jest inny projekt (np. produkcyjny zamiast testowego).
 - **Log sterownika.** Gdy Claude musi zobaczyć, co robi sterownik, poprosi o wklejenie logu albo zaproponuje, że sam
-  połączy się ze sterownikiem i odczyta jego log, i wyjaśni, na czym to polega. Połączy się ze sterownikiem dopiero za Twoją zgodą
-  i niczego na nim nie zmieni. Jeśli w Object Managerze nie jest włączony poziom logowania, sterownik nie wysyła logu
-  skryptów.
+  połączy się ze sterownikiem i odczyta jego log, i wyjaśni, na czym to polega. Zrobi to dopiero za Twoją zgodą
+  i niczego na sterowniku nie zmieni. Jeśli w Object Managerze nie jest włączony poziom logowania, sterownik nie
+  wysyła logu skryptów.
 - **Twoje dane.** Plik projektu zawiera klucz zabezpieczający Twoją instalację. Nie wysyłaj go obcym osobom i nie
   publikuj w internecie.
 - **Czego Claude nie zrobi sam.** Nie doda nowych modułów ani obiektów (np. termostatu czy czujnika obecności) i nie
