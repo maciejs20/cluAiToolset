@@ -21,7 +21,9 @@ ekosystemu Grenton, może bardzo pomóc.
 > sterowników swojego systemu SmartHome Grenton, a błąd w niej może sprawić, że światło, ogrzewanie albo rolety
 > przestaną działać. Korzystasz z nich na własną odpowiedzialność, bez żadnej gwarancji (licencja MIT).
 > Jeśli możesz, zacznij od instalacji testowej, zachowuj poprzednie pliki projektu i po każdym wysłaniu konfiguracji
-> sprawdzaj, czy wszystko działa. To nie jest produkt firmy Grenton.
+> sprawdzaj, czy wszystko działa. Jeśli coś pójdzie nie tak, łatwo wrócisz do poprzedniego stanu: narzędzia
+> nigdy nie nadpisują Twojego pliku projektu, więc wystarczy otworzyć go w Object Managerze i kliknąć „Wyślij
+> wszystko” (szczegóły w rozdziale „Bezpieczeństwo”). To nie jest produkt firmy Grenton.
 
 ## Na start
 
