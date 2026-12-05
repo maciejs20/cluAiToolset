@@ -18,6 +18,10 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pyver  # noqa: E402
+pyver.require('compare_user_lua.py')
+
 FUNC_RE = re.compile(r'^function\s+([A-Za-z_][\w.:]*)\s*\(')
 END_RE = re.compile(r'^end\b')
 STATUSES = ('SAME', 'DIFFERS', 'ONLY_DEPLOYED', 'ONLY_PACKAGE')

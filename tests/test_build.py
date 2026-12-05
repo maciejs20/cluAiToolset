@@ -264,6 +264,44 @@ class TempCleanupTest(unittest.TestCase):
         code, text, left = self.run_cmd('features', os.path.join(self.tmp, 'missing.omp'))
         self.assertEqual((code, left), (2, set()), text)
 
+    def test_scripts_of_a_package(self):
+        code, text, left = self.run_cmd('scripts', self.base)
+        self.assertEqual((code, left), (0, set()), text)
+        self.assertEqual(text, 'script: CLU221000001 onInit() start of the fixture controller.\n'
+                               'script: Gate1 restIn()\n'
+                               'scripts: 2\n')
+
+    def test_scripts_with_parameters_and_purpose_variants(self):
+        project = fixture.project_copy(self.tmp + '/x')
+        long_text = 'x' * 130
+        for name, body, params in (
+                ('calc', '-- calc\n--\n-- Purpose: Sum the values.\n-- later\nx = 1\n',
+                 [{'name': 'a', 'type': 'NUMBER'}, {'name': 'b', 'type': 'STRING'}]),
+                ('late', 'x = 1\n-- not a header\n', []),
+                ('long', f'-- {long_text}\n', [])):
+            Path(self.tmp, name + '.lua').write_text(body, encoding='utf-8')
+            omplib.add_script(project, 'CLU221000001', name, os.path.join(self.tmp, name + '.lua'), params)
+        code, text, left = self.run_cmd('scripts', project)
+        self.assertEqual((code, left), (0, set()), text)
+        self.assertEqual(text.splitlines(), [
+            'script: CLU221000001 calc(a NUMBER, b STRING) Sum the values.',
+            'script: CLU221000001 late()',
+            'script: CLU221000001 long() ' + 'x' * 100,
+            'script: CLU221000001 onInit() start of the fixture controller.',
+            'script: Gate1 restIn()',
+            'scripts: 5'])
+
+    def test_script_without_a_file_has_an_empty_purpose(self):
+        self.assertEqual(omp.script_purpose(fixture.FIXTURE, 'CLU221000001', 'nosuch'), '')
+
+    def test_scripts_without_argument_is_a_usage_error(self):
+        code, text, left = self.run_cmd('scripts')
+        self.assertEqual((code, left), (2, set()), text)
+
+    def test_scripts_of_a_missing_package(self):
+        code, text, left = self.run_cmd('scripts', os.path.join(self.tmp, 'missing.omp'))
+        self.assertEqual((code, left), (2, set()), text)
+
     def test_controllers_of_a_missing_package(self):
         code, text, left = self.run_cmd('controllers', os.path.join(self.tmp, 'missing.omp'))
         self.assertEqual((code, left), (2, set()), text)

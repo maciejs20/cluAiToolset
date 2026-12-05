@@ -2,6 +2,30 @@
 
 All notable changes of cluAiToolset. Format: Keep a Changelog; versions: SemVer.
 
+## [0.4.17] - 2026-12-05
+
+### Added
+
+- `omp.py scripts <dir|file.omp>`: one line per script with its controller, parameters (name and type from the
+  model) and purpose (first comment line of the script file that is not its name, `Word:` prefix removed, at most
+  100 characters), sorted, then `scripts: <n>`. A session no longer parses `summary` or reads every script header.
+- `tools/pyver.py`: every command line tool (`omp.py`, `om_generate.py`, `oml_lint.py`, `check_generated.py`,
+  `compare_user_lua.py`, `clu_log.py`, `luatools.py`, `thermostat.py`) first checks the Python version and, below
+  3.10, prints one line (`<tool>: needs Python 3.10 or newer, this is <x.y>; ...`) and exits 2.
+- `setup.py` writes the full path of a Python 3.10+ interpreter (the running one, else the one it finds) into the
+  "Installed copy:" line of the installed skill and into `python-path.txt`.
+
+### Changed
+
+- Skill: tools run with the interpreter named in the installed copy, never `python3` from PATH; quick reference and
+  recipes list `omp.py scripts`.
+
+### Fixed
+
+- On macOS a session ran `omp.py` with the system Python 3.9 (`python3.15` was not on PATH) and got a SyntaxError
+  from `ompedit.py` instead of a clear message; the interpreter path is now stated in the skill and old Pythons are
+  refused early.
+
 ## [0.4.16] - 2026-12-05
 
 ### Added

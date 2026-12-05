@@ -3,9 +3,11 @@
 Installs the skill `skills/grenton-clu` into the Claude skills directory (`~/.claude/skills/grenton-clu`, on Windows
 `%USERPROFILE%\\.claude\\skills\\grenton-clu`) as a copy (no symlink, so no administrator rights are needed) and writes
 the absolute path of this toolset into the installed SKILL.md and into `toolset-path.txt` next to it, so the skill
-finds the toolset without CLUAI_HOME. It then checks Python 3.10+ (when the running Python is older, find_python names a newer interpreter on
-PATH, from Homebrew or python.org), Java (a JDK 11+ with the compiler module) and Lua 5.3 (5.4 from Homebrew on
-macOS) and prints what is missing with an install hint for the current operating system. With --om-home (or the
+finds the toolset without CLUAI_HOME. The full path of a Python 3.10+ interpreter (the running one, else the one
+find_python finds) goes into the "Installed copy:" line and into `python-path.txt`, so tools never run with the
+older `python3` of PATH (macOS ships 3.9). It then checks Python 3.10+ (when the running Python is older,
+find_python names a newer interpreter on PATH, from Homebrew or python.org), Java (a JDK 11+ with the compiler
+module) and Lua 5.3 (5.4 from Homebrew on macOS) and prints what is missing with an install hint for the current operating system. With --om-home (or the
 OM_HOME environment variable) the Java check takes the java that om_generate.py will use for that Object Manager
 (its bundled Java when that runs here and has the compiler, else java on PATH); without it, java on PATH.
 Idempotent: a second run changes nothing when the installed copy is current. `--check` changes nothing and exits 1
@@ -28,6 +30,8 @@ TOOLSET = os.path.dirname(HERE)
 SKILL_NAME = 'grenton-clu'
 MIN_PYTHON = (3, 10)
 PATH_FILE = 'toolset-path.txt'
+PYTHON_FILE = 'python-path.txt'
+_AUTO = object()  # install_skill: pick the interpreter with python_path()
 # the SKILL.md line after which the installed copy states the toolset path
 ANCHOR = 'Documentation: `<toolset>/docs/`; tools: `<toolset>/tools/`.'
 
@@ -37,9 +41,12 @@ def skills_dir():
     return os.path.join(os.path.expanduser('~'), '.claude', 'skills')
 
 
-def installed_text(source_text, toolset):
-    """SKILL.md text for the installed copy: the source plus a line stating the absolute toolset path."""
+def installed_text(source_text, toolset, python=None):
+    """SKILL.md text for the installed copy: the source plus a line stating the absolute toolset path and, when
+    python is given, the full path of the Python 3.10+ interpreter to run every tool with."""
     line = f'Installed copy: the toolset is at `{toolset}` (written by tools/setup.py); use that path as `<toolset>`.'
+    if python:
+        line += f' Python: {python}; run every tool with it.'
     if ANCHOR in source_text:
         return source_text.replace(ANCHOR, ANCHOR + '\n' + line, 1)
     return source_text.rstrip('\n') + '\n\n' + line + '\n'
@@ -53,14 +60,27 @@ def _read(path):
         return None
 
 
-def install_skill(target_root, check_only=False, toolset=TOOLSET):
-    """Copies the skill into target_root/grenton-clu with the toolset path written in. Returns 'installed',
-    'updated', 'current' (nothing to do) or, with check_only, 'missing' / 'outdated' (nothing changed)."""
+def python_path(version=None, executable=None, finder=None):
+    """Full path of a Python 3.10+ interpreter: the running one (sys.executable) when it is 3.10+, else the one
+    found by finder (default find_python); None when there is none."""
+    v = tuple(version or sys.version_info[:2])
+    if v[:2] >= MIN_PYTHON and (executable or sys.executable):
+        return os.path.abspath(executable or sys.executable)
+    return (finder or find_python)()
+
+
+def install_skill(target_root, check_only=False, toolset=TOOLSET, python=_AUTO):
+    """Copies the skill into target_root/grenton-clu with the toolset path and the Python 3.10+ path (python;
+    default python_path(); None writes none) written in. Returns 'installed', 'updated', 'current' (nothing to do)
+    or, with check_only, 'missing' / 'outdated' (nothing changed)."""
+    if python is _AUTO:
+        python = python_path()
     src = os.path.join(toolset, 'skills', SKILL_NAME)
     dest = os.path.join(target_root, SKILL_NAME)
-    want = installed_text(Path(src, 'SKILL.md').read_text(encoding='utf-8'), toolset)
+    want = installed_text(Path(src, 'SKILL.md').read_text(encoding='utf-8'), toolset, python)
     have = _read(os.path.join(dest, 'SKILL.md'))
     path_ok = _read(os.path.join(dest, PATH_FILE)) == toolset + '\n'
+    path_ok = path_ok and (not python or _read(os.path.join(dest, PYTHON_FILE)) == python + '\n')
     if have == want and path_ok:
         return 'current'
     if check_only:
@@ -68,6 +88,8 @@ def install_skill(target_root, check_only=False, toolset=TOOLSET):
     shutil.copytree(src, dest, dirs_exist_ok=True)
     Path(dest, 'SKILL.md').write_text(want, encoding='utf-8', newline='\n')
     Path(dest, PATH_FILE).write_text(toolset + '\n', encoding='utf-8', newline='\n')
+    if python:
+        Path(dest, PYTHON_FILE).write_text(python + '\n', encoding='utf-8', newline='\n')
     return 'installed' if have is None else 'updated'
 
 

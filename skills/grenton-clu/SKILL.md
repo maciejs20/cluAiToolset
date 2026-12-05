@@ -53,6 +53,11 @@ An installed copy of this skill names the toolset path in a line starting "Insta
 `<toolset>/skills/grenton-clu/`), then the environment variable `CLUAI_HOME`. Documentation: `<toolset>/docs/`;
 tools: `<toolset>/tools/`.
 
+The same line (and `python-path.txt` next to it) gives "Python: <full path>": the interpreter to run every tool with.
+Use that path, never `python3` from PATH or `command -v`: on macOS `python3` is the system Python 3.9, and the tools
+need 3.10 or newer (they refuse with "needs Python 3.10 or newer" otherwise). Without that line, run
+`python3 -I <toolset>/tools/setup.py` once; it names the interpreter to use.
+
 ## Quick reference
 
 Use this section first. Read from the docs only the section a task names here, by heading, not whole files.
@@ -63,11 +68,14 @@ renames of a controller, object (module IO or virtual) and script, new timer, th
 OM (you describe the clicks): new modules, IO objects, virtual objects other than timers (thermostat, presence, HTTP),
 any deletion, renaming a tree folder or a user feature, moving a module.
 
-Commands (`python3 -I <toolset>/tools/<tool>`; the syntax is in each tool's docstring):
+Commands (`<python> -I <toolset>/tools/<tool>`, `<python>` = the path named under "Where the toolset is"; the
+syntax is in each tool's docstring):
 
 - `omp.py unpack <file.omp> <dir>`: extracts a package into an empty directory.
 - `omp.py check <dir>`: static project check; prints `ERROR`/`WARN` lines and `check: errors=<n> warnings=<n>`.
 - `omp.py summary <dir|file.omp>`: JSON of controllers, scripts, features, objects, properties.
+- `omp.py scripts <dir|file.omp>`: `script: <controller> <name>(<param> <TYPE>, ...) <purpose>` per script, sorted,
+  then `scripts: <n>`; the purpose is the first comment line of the script file that is not its name.
 - `omp.py features <dir|file.omp>`: `feature: <controller> <name> type=<T> default=<v> persist=yes|no` per user
   feature, then `features: <n>`; here `persist` is the feature's own setting.
 - `omp.py controllers <dir|file.omp>`: `controller: <name> serial=<n> ip=<a> persist=yes|no` per controller;
@@ -127,6 +135,7 @@ bump `PROJECT_VERSION` in the `onInit` scripts, `oml_lint.py`, `omp.py build`, `
 - Rename: `renames` entry; read `02-project-package.md` "Supported edits" for what a rename changes and refuses.
 - New timer: `timers` entry; the project must already hold a timer of the same controller type.
 - List controllers: `omp.py controllers <package>`.
+- List scripts: `omp.py scripts <package>` (no unpacking or `head` on the script files).
 - List user features: `omp.py features <package>`.
 - Read a log: ask the user for it or, with consent, `clu_log.py`; `09-diagnostics.md` "Logs".
 

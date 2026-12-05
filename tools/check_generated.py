@@ -16,6 +16,8 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pyver  # noqa: E402
+pyver.require('check_generated.py')
 import luatools  # noqa: E402  (finds luac 5.3 and the environment it needs)
 
 # structural lines that may legitimately appear commented in generated code and in the source alike

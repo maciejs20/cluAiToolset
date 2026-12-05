@@ -15,6 +15,8 @@ import sys
 from xml.sax.saxutils import unescape
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pyver  # noqa: E402
+pyver.require('thermostat.py')
 import omplib  # noqa: E402
 
 ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ !#$()*+,-./:;<=>?@[]^_`{|}~'

@@ -15,6 +15,10 @@ Commands (paths are files or directories; a directory is an unpacked project):
                                           them (handover check against the wrong project)
   features <dir|file.omp>                 one line per user feature: 'feature: <controller> <name> type=<TYPE>
                                           default=<value> persist=yes|no', sorted, then 'features: <n>'
+  scripts <dir|file.omp>                  one line per script: 'script: <controller> <name>(<param> <TYPE>, ...)
+                                          <purpose>', sorted by controller, then name, then 'scripts: <n>';
+                                          purpose = first comment line of the script file that is not its name
+                                          (leading '--' and a 'Word:' prefix removed, at most 100 characters)
   thermostats <dir|file.omp>              thermostat settings and decoded weekly schedules (tools/thermostat.py)
   build <manifest.json> (--om-home DIR | --no-transpile) [--keep-work DIR]
                                           --keep-work keeps the work directory and, with --om-home, the generated
@@ -34,6 +38,8 @@ import tempfile
 import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pyver  # noqa: E402
+pyver.require('omp.py')
 import omplib  # noqa: E402
 import ompedit  # noqa: E402
 
@@ -99,6 +105,52 @@ def cmd_features(args):
     for c, name, ftype, default, persist in rows:
         print(f'feature: {c} {name} type={ftype} default={default} persist={persist}')
     print(f'features: {len(rows)}')
+    return 0
+
+
+PURPOSE_MAX = 100  # characters of the purpose shown by `omp.py scripts`
+PURPOSE_PREFIX_RE = re.compile(r'^\w+:\s*')  # a leading word with a colon: "Cel:", "Purpose:"
+
+
+def script_purpose(project_dir, controller, name):
+    """Purpose of a script for `omp.py scripts`: the first comment line of the leading comment block of
+    scripts/<controller>/<name>.lua that is not just the script's name, without the leading '--' and a leading
+    'Word:' prefix, cut to PURPOSE_MAX characters; '' when there is none or the file cannot be read."""
+    try:
+        text = Path(project_dir, 'scripts', controller, name + '.lua').read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        return ''
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        if not line.startswith('--'):
+            break
+        body = line[2:].strip()
+        if body and body != name:
+            return PURPOSE_PREFIX_RE.sub('', body)[:PURPOSE_MAX].rstrip()
+    return ''
+
+
+def cmd_scripts(args):
+    """Prints one 'script: <controller> <name>(<param> <TYPE>, ...) <purpose>' line per script of a project or
+    package (sorted by controller, then name; parameters from the model, purpose from the script file) and
+    'scripts: <n>'."""
+    if len(args) != 1:
+        raise omplib.OmpError('usage: omp.py scripts <dir|file.omp>')
+    d, tmp = load_project(args[0])
+    try:
+        text = omplib.read_model(d)
+        names = [x['name'] for x in omplib.controllers(text)]
+        rows = sorted((c, n, ps, script_purpose(d, c, n))
+                      for c in names for n, ps in omplib.script_params(text, c).items())
+    finally:
+        if tmp:
+            shutil.rmtree(tmp)
+    for c, n, ps, purpose in rows:
+        sig = ', '.join(f'{pn} {pt}' for pn, pt in ps)
+        print(f'script: {c} {n}({sig}) {purpose}'.rstrip())
+    print(f'scripts: {len(rows)}')
     return 0
 
 
@@ -544,6 +596,7 @@ COMMANDS = {
     'build': cmd_build,
     'controllers': cmd_controllers,
     'features': cmd_features,
+    'scripts': cmd_scripts,
     'thermostats': cmd_thermostats,
 }
 

@@ -8,9 +8,14 @@ keeps what was received.
 Usage: python3 -I clu_log.py <controller address> <seconds> <out_file> [--port 23]
 Prints the number of lines and the first and last line; exit 1 when the connection fails.
 """
+import os
 import socket
 import sys
 import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pyver  # noqa: E402
+pyver.require('clu_log.py')
 
 DEFAULT_PORT = 23          # log stream port of CLU and Gate controllers
 CONNECT_TIMEOUT_S = 5      # connection attempt limit

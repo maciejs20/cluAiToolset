@@ -164,4 +164,8 @@ def main(argv):
 
 
 if __name__ == '__main__':
+    # not at the top: setup.py imports this module on any Python and must reach its own version report
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import pyver
+    pyver.require('luatools.py')
     sys.exit(main(sys.argv))

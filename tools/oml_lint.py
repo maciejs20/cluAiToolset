@@ -16,6 +16,8 @@ from pathlib import Path
 
 import os as _os  # noqa: E402
 sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import pyver  # noqa: E402
+pyver.require('oml_lint.py')
 from omplib import OM_RESERVED, RESERVED  # noqa: E402  (one reserved-name list for the whole toolset)
 
 # names a script must not define or assign: reserved by OM or used by the generated code (case-insensitive), except

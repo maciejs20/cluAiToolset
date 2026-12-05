@@ -11,7 +11,9 @@ from tests.support import fixture
 import setup as toolset_setup
 
 
-class InstallSkillTest(unittest.TestCase):
+class InstallBase(unittest.TestCase):
+    """Temporary toolset with a one-line skill and the install helper; has no tests of its own."""
+
     def setUp(self):
         self.tmp = fixture.tempdir(self)
         self.toolset = os.path.join(self.tmp, 'tool set')
@@ -22,9 +24,11 @@ class InstallSkillTest(unittest.TestCase):
         self.root = os.path.join(self.tmp, 'home', '.claude', 'skills')
         self.dest = os.path.join(self.root, 'grenton-clu')
 
-    def install(self, check_only=False):
-        return toolset_setup.install_skill(self.root, check_only, self.toolset)
+    def install(self, check_only=False, python=None):
+        return toolset_setup.install_skill(self.root, check_only, self.toolset, python)
 
+
+class InstallSkillTest(InstallBase):
     def test_installs_copy_with_toolset_path_written_in(self):
         self.assertEqual(self.install(), 'installed')
         text = Path(self.dest, 'SKILL.md').read_text(encoding='utf-8')
@@ -63,6 +67,42 @@ class InstallSkillTest(unittest.TestCase):
         self.install()
         self.assertTrue(Path(self.dest, 'SKILL.md').read_text(encoding='utf-8').rstrip().endswith(
             'use that path as `<toolset>`.'))
+
+
+class InstallPythonTest(InstallBase):
+    """The Python 3.10+ path is written into the Installed copy line and python-path.txt."""
+
+    def test_python_path_is_written_in_line_and_file(self):
+        self.install(python='/opt/homebrew/bin/python3.15')
+        text = Path(self.dest, 'SKILL.md').read_text(encoding='utf-8')
+        self.assertIn('Python: /opt/homebrew/bin/python3.15; run every tool with it.', text)
+        self.assertEqual(Path(self.dest, 'python-path.txt').read_text(encoding='utf-8'),
+                         '/opt/homebrew/bin/python3.15\n')
+
+    def test_second_run_with_same_python_is_current_and_other_python_updates(self):
+        self.install(python='/a/python3.12')
+        self.assertEqual(self.install(python='/a/python3.12'), 'current')
+        self.assertEqual(self.install(python='/b/python3.13'), 'updated')
+        self.assertEqual(Path(self.dest, 'python-path.txt').read_text(encoding='utf-8'), '/b/python3.13\n')
+
+    def test_without_python_no_file_and_no_python_text(self):
+        self.install(python=None)
+        self.assertFalse(Path(self.dest, 'python-path.txt').exists())
+        self.assertNotIn('Python:', Path(self.dest, 'SKILL.md').read_text(encoding='utf-8'))
+
+    def test_deleted_python_file_is_restored(self):
+        self.install(python='/a/python3.12')
+        os.remove(os.path.join(self.dest, 'python-path.txt'))
+        self.assertEqual(self.install(python='/a/python3.12'), 'updated')
+
+    def test_python_path_uses_running_interpreter_when_new_enough(self):
+        self.assertEqual(toolset_setup.python_path((3, 11), '/x/python', finder=lambda: '/y/python'),
+                         os.path.abspath('/x/python'))
+
+    def test_python_path_uses_found_interpreter_when_running_one_is_old(self):
+        self.assertEqual(toolset_setup.python_path((3, 9), '/usr/bin/python3', finder=lambda: '/y/python3.15'),
+                         '/y/python3.15')
+        self.assertIsNone(toolset_setup.python_path((3, 9), '/usr/bin/python3', finder=lambda: None))
 
 
 class DefaultDirTest(unittest.TestCase):

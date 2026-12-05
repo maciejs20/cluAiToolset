@@ -324,6 +324,21 @@ def script_names(text, clu_name):
                       r'\s*<type>SCRIPT</type>', text[start:end])
 
 
+def script_params(text, clu_name):
+    """{script name: [(parameter name, type), ...]} for the scripts in the script folder of controller clu_name
+    (the parameters of the model, in declaration order)."""
+    folder = _script_folder(text, clu_name)
+    if folder is None:
+        return {}
+    out = {}
+    for m in re.finditer(r'<TreeObject id="\d+">\s*<name>(\w+)</name>\s*<parent reference="\d+"/>\s*'
+                         r'<children id="\d+"/>\s*<type>SCRIPT</type>.*?<specificObject class="Script"[^>]*>'
+                         r'(.*?)</specificObject>', text[folder[0]:folder[1]], re.S):
+        out[m.group(1)] = re.findall(r'<ScriptParameter id="\d+">\s*<name>(\w+)</name>.*?<paramType>(\w+)</paramType>',
+                                     m.group(2), re.S)
+    return out
+
+
 def _script_folder(text, clu_name):
     """(start, end) of the SCRIPT_CONTAINER TreeObject below the tree node named clu_name, or None."""
     ids = re.findall(r'<TreeObject id="(\d+)">\s*<name>' + re.escape(clu_name) + r'</name>\s*<parent reference="\d+"/>',
