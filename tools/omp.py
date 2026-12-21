@@ -366,10 +366,10 @@ def read_manifest(path):
     if not any(m.get(k) for k in ('scripts', 'features', 'properties', 'events', 'renames', 'timers')):
         raise omplib.OmpError('manifest: nothing to change')
     for r in m.get('renames', []):
-        if r.get('kind') not in ('controller', 'object', 'script') or not r.get('old') or not r.get('new'):
-            raise omplib.OmpError('manifest: a rename needs kind (controller, object or script), old and new')
-        if r['kind'] == 'script' and not r.get('controller'):
-            raise omplib.OmpError('manifest: a script rename needs controller (its name at that point)')
+        if r.get('kind') not in ('controller', 'object', 'script', 'feature') or not r.get('old') or not r.get('new'):
+            raise omplib.OmpError('manifest: a rename needs kind (controller, object, script or feature), old and new')
+        if r['kind'] in ('script', 'feature') and not r.get('controller'):
+            raise omplib.OmpError(f'manifest: a {r["kind"]} rename needs controller (its name at that point)')
     if not os.path.basename(m['output']).endswith('-' + m['version'] + '.omp'):
         raise omplib.OmpError('manifest: output file name must end with -<version>.omp')
     if os.path.exists(m['output']):
@@ -401,11 +401,16 @@ def _check_version_order(m):
 
 def apply_renames(m, work):
     """Applies the renames and new timers of manifest m; returns the script files whose text a rename changed
-    (relative paths in the renamed project). Object renames record their controller in the manifest entry."""
-    changed = []
+    (relative paths in the renamed project). Object renames record their controller in the manifest entry; the
+    myGrenton interface files a feature rename changed go to m['_rename_nodes']."""
+    changed, nodes = [], []
     convert = bool(m.get('convert_visual'))
     for r in m.get('renames', []):
-        if r['kind'] == 'controller':
+        if r['kind'] == 'feature':
+            files, ifaces = ompedit.rename_feature(work, r['controller'], r['old'], r['new'], convert)
+            changed += files
+            nodes += ifaces
+        elif r['kind'] == 'controller':
             changed = [p.replace(f'scripts/{r["old"]}/', f'scripts/{r["new"]}/', 1) for p in changed]
             changed += ompedit.rename_controller(work, r['old'], r['new'], convert)
         elif r['kind'] == 'script':
@@ -418,6 +423,7 @@ def apply_renames(m, work):
     for t in m.get('timers', []):
         t['tech'] = ompedit.add_timer(work, t['controller'], t['name'], t['time_ms'], t.get('mode', 1), t.get('tech'))
     m['_rename_files'] = sorted(set(changed))
+    m['_rename_nodes'] = sorted(set(nodes))
     return m['_rename_files']
 
 
@@ -497,7 +503,7 @@ def expected_changes(m):
         added.update({f'object {t["name"]}', f'property {t["name"]}.Time', f'property {t["name"]}.Mode'})
     if m.get('renames'):
         model_edit = True
-        optional |= {f'content {p}' for p in m.get('_rename_files', [])}
+        optional |= {f'content {p}' for p in m.get('_rename_files', []) + m.get('_rename_nodes', [])}
     if model_edit:
         changed.add('content system.xml')
     return added, changed, optional
@@ -509,7 +515,7 @@ def verify_diff(before, after, m):
     before = ompedit.rename_summary(before, m.get('renames', []))
     d = omplib.diff_summaries(before, after)
     added, changed, optional = expected_changes(m)
-    changed |= {f'content {p}' for p in m.get('_rename_files', [])}
+    changed |= {f'content {p}' for p in m.get('_rename_files', []) + m.get('_rename_nodes', [])}
     changed = changed | {_event_change(e, before.get('events', {})) for e in m.get('events', [])
                          if before.get('events', {}).get(e['object'] + '.' + e['event'], []) != e['commands']}
     # the send flag of a touched controller may change from false to true, nothing else

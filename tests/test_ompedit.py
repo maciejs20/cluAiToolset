@@ -506,3 +506,134 @@ class ScriptRenameReviewTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def _with_interface(p, entries):
+    """Writes a myGrenton interface file nodes/1/data.json holding the given widget entries to the project copy p."""
+    import json
+    os.makedirs(os.path.join(p, 'nodes', '1'), exist_ok=True)
+    text = json.dumps({'pages': [{'widgets': entries}]}, indent=4)
+    fixture.write_exact(os.path.join(p, 'nodes', '1', 'data.json'), text.replace('\n', '\r\n'))
+
+
+def _widget(feature, serial='CLU221000001'):
+    """A bistable button entry that reads and writes user feature feature of the controller with technical name
+    serial, as myGrenton stores it."""
+    ref = {'cluId': serial, 'objectName': serial, 'index': feature}
+    return {'type': 'BUTTON_BISTABLE', 'state': {**ref, 'callType': 'VARIABLE'},
+            'actionOn': {**ref, 'type': 'ON', 'value': '1'}, 'actionOff': {**ref, 'type': 'OFF', 'value': '0'}}
+
+
+class RenameFeatureTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = fixture.tempdir(self)
+        self.p = fixture.project_copy(self.tmp)
+
+    def test_renames_definition_scripts_tables_and_interfaces(self):
+        _with_table_source(self.p)
+        _set_script(self.p, 'Gate1', 'restIn',
+                    'local t = CLU221000001->tempLiving\nCLU221000001->tempLiving = 1\n-- tempLiving stays here\n')
+        _with_interface(self.p, [_widget('tempLiving')])
+        files, nodes = ompedit.rename_feature(self.p, 'CLU221000001', 'tempLiving', 'temp_living')
+        text = omplib.read_model(self.p)
+        self.assertNotIn('<name>tempLiving</name>', text)
+        self.assertIn('<name>temp_living</name>', text)
+        self.assertIn('CLU221000001-&gt;temp_living-&gt;Value', text)
+        self.assertEqual(files, ['scripts/Gate1/restIn.lua'])
+        self.assertEqual(Path(self.p, 'scripts', 'Gate1', 'restIn.lua').read_text(encoding='utf-8'),
+                         'local t = CLU221000001->temp_living\nCLU221000001->temp_living = 1\n'
+                         '-- tempLiving stays here\n')
+        self.assertEqual(nodes, ['nodes/1/data.json'])
+        iface = fixture.read_exact(os.path.join(self.p, 'nodes', '1', 'data.json'))
+        self.assertEqual(iface.count('"index": "temp_living"'), 3)
+        self.assertNotIn('tempLiving', iface)
+        self.assertIn('\r\n', iface)
+        self.assertEqual(omplib.check_project(self.p), ([], []))
+
+    def test_refuses_unknown_taken_or_bad_names(self):
+        with self.assertRaisesRegex(omplib.OmpError, 'no user feature'):
+            ompedit.rename_feature(self.p, 'CLU221000001', 'nothing', 'something')
+        for bad in ('lamp_kitchen', 'onInit', 'with-dash', 'x' * 101):
+            with self.assertRaises(omplib.OmpError):
+                ompedit.rename_feature(self.p, 'CLU221000001', 'tempLiving', bad)
+        self.assertIn('<name>tempLiving</name>', omplib.read_model(self.p))
+
+    def test_case_only_rename_is_allowed(self):
+        _with_table_source(self.p)
+        ompedit.rename_feature(self.p, 'CLU221000001', 'tempLiving', 'TempLiving')
+        self.assertIn('<name>TempLiving</name>', omplib.read_model(self.p))
+
+    def test_use_by_string_or_longer_name_is_refused(self):
+        for src, msg in (('local v = CLU221000001->getVar("tempLiving")\n', 'other than as'),
+                         ('local v = CLU221000001->getVar([[tempLiving]])\n', 'other than as'),
+                         ('local v = [[\ntempLiving\n]]\n', 'other than as'),
+                         ('local v = CLU221000001->tempLivingRoom\n', 'longer name')):
+            _set_script(self.p, 'Gate1', 'restIn', src)
+            with self.assertRaisesRegex(omplib.OmpError, msg):
+                ompedit.rename_feature(self.p, 'CLU221000001', 'tempLiving', 'temp_living')
+        self.assertIn('<name>tempLiving</name>', omplib.read_model(self.p))
+
+    def test_interface_of_another_controller_is_refused(self):
+        _with_interface(self.p, [_widget('tempLiving', serial='CLU521000001')])
+        with self.assertRaisesRegex(omplib.OmpError, 'nodes/1/data.json'):
+            ompedit.rename_feature(self.p, 'CLU221000001', 'tempLiving', 'temp_living')
+        self.assertIn('<name>tempLiving</name>', omplib.read_model(self.p))
+
+    def test_summary_follows_feature_rename(self):
+        s = {'controllers': {'A': {'scripts': [], 'features': [['f', 'NUMBER', '0', 'false'], ['g', 'STRING', '',
+                                                                                                'false']]}},
+             'objects': ['A'], 'name_counts': {'A': 1}, 'files': [], 'hashes': {},
+             'events': {'x.OnInit': ['A->f=1', 'A->fx=2', 'B->f=3']}, 'properties': {'t.Source': 'A->f'}}
+        r = ompedit.rename_summary(s, [{'kind': 'feature', 'controller': 'A', 'old': 'f', 'new': 'h'}])
+        self.assertEqual(r['controllers']['A']['features'], [['g', 'STRING', '', 'false'], ['h', 'NUMBER', '0',
+                                                                                              'false']])
+        self.assertEqual(r['events'], {'x.OnInit': ['A->h=1', 'A->hx=2', 'B->f=3']})
+        self.assertEqual(r['properties'], {'t.Source': 'A->h'})
+        self.assertEqual(r['objects'], ['A'])
+
+    def test_manifest_needs_controller_for_feature(self):
+        manifest = os.path.join(self.tmp, 'manifest.json')
+        Path(manifest).write_text('{"base": "b-1.0.0.omp", "output": "o-1.0.1.omp", "version": "1.0.1",'
+                                  ' "renames": [{"kind": "feature", "old": "tempLiving", "new": "t"}]}',
+                                  encoding='utf-8')
+        with self.assertRaisesRegex(omplib.OmpError, 'feature rename needs controller'):
+            omp.read_manifest(manifest)
+
+    def test_build_and_diff_with_feature_rename(self):
+        _set_script(self.p, 'Gate1', 'restIn', 'local t = CLU221000001->tempLiving\n')
+        _with_table_source(self.p)
+        _with_interface(self.p, [_widget('tempLiving')])
+        base = fixture.make_omp(self.p, os.path.join(self.tmp, 'base-1.0.0.omp'))
+        manifest = os.path.join(self.tmp, 'manifest.json')
+        Path(manifest).write_text(
+            '{"base": "base-1.0.0.omp", "output": "out-1.0.1.omp", "version": "1.0.1",'
+            ' "renames": [{"kind": "feature", "controller": "CLU221000001", "old": "tempLiving",'
+            ' "new": "temp_living"}, {"kind": "controller", "old": "CLU221000001", "new": "CLU_MAIN"}]}',
+            encoding='utf-8')
+        self.assertEqual(omp.main(['omp', 'build', manifest, '--no-transpile']), 0)
+        out = os.path.join(self.tmp, 'out-1.0.1-draft.omp')
+        with zipfile.ZipFile(out) as z:
+            self.assertEqual(z.read('scripts/Gate1/restIn.lua'), b'local t = CLU_MAIN->temp_living\n')
+            self.assertIn(b'"index": "temp_living"', z.read('nodes/1/data.json'))
+            self.assertNotIn(b'tempLiving', z.read('system.xml'))
+        self.assertEqual(omp.main(['omp', 'diff', base, out, '--manifest', manifest]), 0)
+
+    def test_same_name_on_another_controller_is_allowed(self):
+        _with_table_source(self.p)
+        _set_script(self.p, 'Gate1', 'restIn', 'Gate1->tempLiving = 2\n')
+        files, _nodes = ompedit.rename_feature(self.p, 'CLU221000001', 'tempLiving', 'temp_living')
+        self.assertEqual(files, [])
+        self.assertEqual(Path(self.p, 'scripts', 'Gate1', 'restIn.lua').read_text(encoding='utf-8'),
+                         'Gate1->tempLiving = 2\n')
+
+    def test_longer_name_in_a_comment_is_refused(self):
+        _set_script(self.p, 'Gate1', 'restIn', '-- CLU221000001->tempLivingOld\n')
+        with self.assertRaisesRegex(omplib.OmpError, 'longer name'):
+            ompedit.rename_feature(self.p, 'CLU221000001', 'tempLiving', 'temp_living')
+
+    def test_unreadable_interface_is_an_omp_error(self):
+        os.makedirs(os.path.join(self.p, 'nodes', '1'))
+        for data in (b'\xef\xbb\xbf{"index": "tempLiving"}', b'{"index": "tempLiving"', b'"tempLiving" \xff'):
+            Path(self.p, 'nodes', '1', 'data.json').write_bytes(data)
+            with self.assertRaisesRegex(omplib.OmpError, 'nodes/1/data.json'):
+                ompedit.rename_feature(self.p, 'CLU221000001', 'tempLiving', 'temp_living')

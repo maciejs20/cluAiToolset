@@ -2,6 +2,35 @@
 
 All notable changes of cluAiToolset. Format: Keep a Changelog; versions: SemVer.
 
+## [Unreleased]
+
+### Added
+
+- Rename of a user feature (operator decision, 2026-12-21): `ompedit.rename_feature` and the manifest rename kind
+  `"feature"` (with `"controller"`). It renames the `DefinedFeature` and every `<controller>-><old>` in scripts, event
+  commands and TABLE values, and the myGrenton interface entries that name the feature (`"index"` with the
+  controller's technical name as `"objectName"`). Refused when `<controller>-><old>` starts a longer name, when the
+  name is used in code other than through that reference (`getVar("<old>")`, any string or long string) and when an
+  interface names it in another way or cannot be read. A same-named feature of another controller is left alone in
+  code, but a myGrenton entry of it still refuses the rename (the interface patch is not positional). OM has no such
+  rename (from OM code); not yet opened in the OM GUI or sent (unconfirmed). `omp.py build` and
+  `omp.py diff --manifest` follow the renamed feature and the changed interface files.
+
+### Documentation
+
+- `02-project-package.md` and the skill: an object can carry its controller's definition. On Gates it is a
+  peripheral object of the Gate (HTTP request, Modbus object, Satel module; confirmed in snapshot); the toolset does
+  not find such an object (`omp.py build`, `rename_object`, `set_property`, `set_event_commands`, each with its
+  error text; checked on a real project). Separate review: findings on error texts, the Satel case in the skill and
+  missing trust labels fixed before the commit. New design decision (operator, 2026-12-21): the operator replaces it
+  in OM by a placeholder named after what it holds and a new object under the used name; a Satel module cannot be
+  replaced and stays OM-only.
+
+### Fixed
+
+- `tests/test_docs.py`: the forbidden-content test no longer reads the git-ignored `work/` and `.local/` folders
+  (the `**/*.lua.vd` pattern picked up unpacked packages there and failed on their binary files).
+
 ## [0.5.0] - 2026-12-05
 
 Design change (operator decision, 2026-12-05): the toolset and everything it downloads live inside the folder the

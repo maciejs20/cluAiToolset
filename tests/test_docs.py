@@ -136,6 +136,12 @@ REQUIRED = [
     ('OM rename kinds', '02-project-package.md', r'OM has these renames \(from OM code\)'),
     ('folder reference refused', '02-project-package.md', r'the toolset refuses an object\s+rename when such'),
     ('no user feature rename', '02-project-package.md', r'OM has no rename of a user feature'),
+    ('feature rename interfaces', '02-project-package.md', r'every myGrenton interface entry that names the feature'),
+    ('feature rename refusals', '02-project-package.md', r'when `<old>` is used in code other than through'),
+    ('controller definition in a Gate object', '02-project-package.md',
+     r'On Gates it was a peripheral object of the\s+Gate itself'),
+    ('controller-carrying object not found', '02-project-package.md', r'is not found by the toolset: `omp.py build` stops'),
+    ('controller placeholder', '02-project-package.md', r'renames the carrying object to a placeholder'),
     ('script rename plain Lua refused', '02-project-package.md', r'uses `<old>` as plain Lua code'),
     ('tree folder rename bare name', '02-project-package.md', r'replaces the bare `<old folder>` everywhere'),
     ('OM leaves old script files', '02-project-package.md', r'deletes no old file'),
@@ -177,7 +183,8 @@ def public_files():
                     'tests/**/*.py', 'tests/**/*.lua', 'tests/**/*.xml', 'scripts/*.py',
                     'templates/*.md', 'tests/fixtures/**/*.json', '**/*.lua.vd', '.gitignore', '.gitattributes'):
         out.extend(p for p in root.glob(pattern) if p.is_file())
-    return sorted(set(out))
+    # work/ and .local/ are git-ignored (unpacked packages, downloads): never published
+    return sorted(p for p in set(out) if p.relative_to(root).parts[0] not in ('work', '.local'))
 
 
 def lua_blocks(text):

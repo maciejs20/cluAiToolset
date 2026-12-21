@@ -8,6 +8,10 @@ These edits follow what Object Manager itself does (from OM code, rename actions
 - Renaming a script of a controller replaces "<controller>-><old>(" with "<controller>-><new>(" by the same rule in
   the Lua text of every script and in every event command, not in TABLE values; the tree node and the Script
   definition get the new name and the files scripts/<controller>/<old>.lua and .lua.vd are renamed.
+- Renaming a user feature of a controller (OM has none; design decision, same rule as an object rename) replaces
+  "<controller>-><old>" with "<controller>-><new>" in the Lua text of every script, in every event command and in
+  TABLE values, and every myGrenton interface entry that names the feature ("index" with the controller's technical
+  name as "objectName" in nodes/*/*.json); the DefinedFeature gets the new name.
 - A new timer is a copy of an existing timer definition of the project (same controller kind and interface version)
   with fresh XStream ids, the target controller reference, no event commands, the given Time and Mode, a technical
   name "TIM" + 4 random digits that no object of the project uses and existsOnCLU false; it goes into the
@@ -19,8 +23,8 @@ When such a script refers to a renamed name, the rename is refused unless conver
 marked as edited by hand and its Lua text is changed (OM keeps the old diagram and uses the text).
 
 Every edit goes through omplib.write_model with the exact ranges it changed; any reference to the old name left in
-system.xml afterwards fails the edit. Public functions: rename_controller, rename_object, add_timer, om_replace,
-rename_script, rename_summary, renamed_event_keys. Errors are raised as omplib.OmpError.
+system.xml afterwards fails the edit. Public functions: rename_controller, rename_object, rename_feature, add_timer,
+om_replace, rename_script, rename_summary, renamed_event_keys. Errors are raised as omplib.OmpError.
 """
 import os
 import random
@@ -303,6 +307,109 @@ def rename_script(project_dir, ctrl, old, new, convert_visual=False):
     return sorted(f'scripts/{ctrl}/{new}.lua' if p == mine else p for p in changed)
 
 
+# ---------------------------------------------------------------- user features
+
+def _feature_name_span(text, ctrl, name):
+    """(start, end) of the name of user feature name in the definedFeaturesList of controller ctrl."""
+    c = omplib.controller(text, ctrl)
+    span = omplib._own_child_span(text, c['start'], c['end'], 'definedFeaturesList')
+    hits = []
+    if span and span[2] is not None:
+        rx = re.compile(r'<DefinedFeature id="\d+">\s*<name>(' + re.escape(name) + r')</name>')
+        hits = list(rx.finditer(text, span[1], span[2]))
+    if len(hits) != 1:
+        raise omplib.OmpError(f'{ctrl}: no user feature {name}')
+    return hits[0].span(1)
+
+
+def _check_feature_uses(project_dir, text, ref, name):
+    """Refuses a rename of user feature name (reference ref "<controller>-><name>") when ref is the start of a longer
+    name, or when name is used in code other than through ref (a string such as getVar("name"), the same name on
+    another path): the rename would change the wrong name or miss a use. Lua comments do not count."""
+    import oml_lint
+    longer = re.compile(r'(?<![0-9A-Za-z])' + re.escape(ref) + r'(?=[0-9A-Za-z_])')
+    bare = re.compile(r'(?<![0-9A-Za-z_])' + re.escape(name) + r'(?![0-9A-Za-z_])')
+    # "<any controller>-><name>": this feature, or a feature of the same name on another controller
+    via_ref = re.compile(r'(?<![0-9A-Za-z_])[A-Za-z_][0-9A-Za-z_]*->' + re.escape(name) + r'(?![0-9A-Za-z_])')
+    sources = _sources(project_dir, text)
+    plain = sources[0]
+    if any(longer.search(s) for s in sources):
+        raise omplib.OmpError(f'{ref} is also the start of a longer name; the rename would change that name too')
+    xml_uses = [m.group(1) for m in re.finditer(r'<(?:string|initValue)>([^<]*)</(?:string|initValue)>', plain)]
+    code = [via_ref.sub('', u) for u in xml_uses]
+    for src in sources[1:]:
+        state = ''
+        for line in src.split('\n'):
+            _part, comment, state = oml_lint.split_code_comment(line, state)
+            # the raw line without its comment: split_code_comment blanks long strings ([[...]]), which must count
+            raw = line[:len(line) - len(comment)] if comment and line.endswith(comment) else line
+            code.append(via_ref.sub('', raw))
+    if any(bare.search(c) for c in code):
+        raise omplib.OmpError(f'user feature {name} is used other than as {ref} (getVar/setVar, a string or another '
+                              'path); change that first')
+
+
+def _interface_changes(project_dir, serial, old, new):
+    """{path: new text} for the myGrenton interface files (nodes/*/*.json) that name user feature old of the
+    controller with technical name serial ("index": "<old>" next to "objectName": "<serial>"). Refuses when a file
+    names old in any other way, since the rename would leave it behind."""
+    import json
+    out = {}
+    for p in sorted(Path(project_dir, 'nodes').rglob('*.json')):
+        rel = p.relative_to(project_dir).as_posix()
+        try:
+            with open(p, encoding='utf-8', newline='') as f:
+                src = f.read()
+            if f'"{old}"' not in src:
+                continue
+            data = json.loads(src)
+        except (UnicodeDecodeError, ValueError) as e:
+            raise omplib.OmpError(f'{rel}: not readable as JSON ({e}); check it in Object Manager') from None
+        hits = []
+
+        def walk(x):
+            """Collects the dicts of x whose index is old."""
+            if isinstance(x, dict):
+                if x.get('index') == old:
+                    hits.append(x)
+                for v in x.values():
+                    walk(v)
+            elif isinstance(x, list):
+                for v in x:
+                    walk(v)
+        walk(data)
+        rx = re.compile(r'"index"(\s*:\s*)"' + re.escape(old) + '"')
+        if any(h.get('objectName') != serial for h in hits) or len(rx.findall(src)) != len(hits) \
+                or src.count(f'"{old}"') != len(hits):
+            raise omplib.OmpError(f'{rel} names {old} other than as a user feature of {serial}; change it in Object '
+                                  'Manager')
+        out[str(p)] = rx.sub(lambda m: f'"index"{m.group(1)}"{new}"', src)
+    return out
+
+
+def rename_feature(project_dir, ctrl, old, new, convert_visual=False):
+    """Renames user feature old of controller ctrl to new: its DefinedFeature name, every "<ctrl>-><old>" in the Lua
+    text of every script, in event commands and in TABLE values, and every myGrenton interface entry that names it
+    ("index" with the controller's technical name as "objectName"). OM has no such rename (design decision, rule of
+    the object rename). Returns (changed script paths, changed interface paths), relative with '/'."""
+    text = omplib.read_model(project_dir)
+    span = _feature_name_span(text, ctrl, old)
+    if old.lower() == new.lower():
+        omplib._check_name(new, 'feature')
+    else:
+        omplib._check_feature_name(project_dir, text, ctrl, new)
+    if len(new) > omplib.FEATURE_NAME_MAX:
+        raise omplib.OmpError(f'feature name {new} is longer than {omplib.FEATURE_NAME_MAX} characters')
+    ref_old, ref_new = f'{ctrl}->{old}', f'{ctrl}->{new}'
+    _check_feature_uses(project_dir, text, ref_old, old)
+    nodes = _interface_changes(project_dir, omplib.controller(text, ctrl)['name_on_clu'], old, new)
+    changed = _rewrite(project_dir, text, [span + (new,)], ref_old, ref_new, convert_visual)
+    for path, src in nodes.items():
+        with open(path, 'w', encoding='utf-8', newline='') as f:
+            f.write(src)
+    return changed, sorted(os.path.relpath(p, project_dir).replace(os.sep, '/') for p in nodes)
+
+
 # ---------------------------------------------------------------- timers
 
 def _timer_template(text, target):
@@ -463,17 +570,31 @@ def _summary_script_rename(s, r):
                    for k, v in s['events'].items()}
 
 
+def _summary_feature_rename(s, r):
+    """Applies user feature rename r (controller, old, new) to summary s in place."""
+    ctrl, old, new = r['controller'], r['old'], r['new']
+    if ctrl in s['controllers']:
+        c = s['controllers'][ctrl]
+        c['features'] = sorted([new] + f[1:] if f[0] == old else f for f in c.get('features', []))
+    ref_old, ref_new = f'{ctrl}->{old}', f'{ctrl}->{new}'
+    s['events'] = {k: [om_replace(c, ref_old, ref_new) for c in v] for k, v in s['events'].items()}
+    s['properties'] = {k: om_replace(v, ref_old, ref_new) for k, v in s['properties'].items()}
+
+
 def rename_summary(summary, renames):
     """Copy of an omplib.summarize result as it must look after the renames (list of dicts: controller old/new,
-    object old/new with controller, or script old/new with controller): names, keys, file paths and references in
-    event commands and property values. File hashes of renamed scripts and script folders move with the files;
-    content changes are checked by the caller."""
+    object old/new with controller, or script or user feature old/new with controller): names, keys, file paths and
+    references in event commands and property values. File hashes of renamed scripts and script folders move with
+    the files; content changes are checked by the caller."""
     import copy
     s = copy.deepcopy(summary)
     for r in renames:
         old, new = r['old'], r['new']
         if r.get('kind') == 'script':
             _summary_script_rename(s, r)
+            continue
+        if r.get('kind') == 'feature':
+            _summary_feature_rename(s, r)
             continue
         if r.get('kind') == 'controller':
             ref_old, ref_new = old + '->', new + '->'
@@ -498,7 +619,7 @@ def renamed_event_keys(summary, renames, section='events'):
     for r in renames:
         empty = {'events': {}, 'properties': {}, 'objects': [], 'files': [], 'hashes': {}, 'controllers': {}}
         one = rename_summary({**empty, section: values}, [r])[section]
-        rk = (lambda k: k) if r.get('kind') == 'script' else (lambda k: _rename_key(k, r['old'], r['new']))
+        rk = (lambda k: k) if r.get('kind') in ('script', 'feature') else (lambda k: _rename_key(k, r['old'], r['new']))
         old_by_new = {rk(k): v for k, v in values.items()}
         keys = {rk(k) for k in keys}
         keys |= {k for k, v in one.items() if old_by_new.get(k) != v}
